@@ -536,15 +536,18 @@ public sealed class AdminResetPasswordCommandHandler : IRequestHandler<AdminRese
 {
     private readonly IUnitOfWork _unitOfWork;
     private readonly IPasswordHasher _passwordHasher;
+    private readonly IRefreshTokenStore _refreshTokenStore;
     private readonly ILogger<AdminResetPasswordCommandHandler> _logger;
 
     public AdminResetPasswordCommandHandler(
         IUnitOfWork unitOfWork,
         IPasswordHasher passwordHasher,
+        IRefreshTokenStore refreshTokenStore,
         ILogger<AdminResetPasswordCommandHandler> logger)
     {
         _unitOfWork = unitOfWork;
         _passwordHasher = passwordHasher;
+        _refreshTokenStore = refreshTokenStore;
         _logger = logger;
     }
 
@@ -580,6 +583,10 @@ public sealed class AdminResetPasswordCommandHandler : IRequestHandler<AdminRese
         user.UpdatePassword(hash);
         user.ForcePasswordChange();
         await (_unitOfWork.SaveChangesAsync(cancellationToken)).ConfigureAwait(false);
+
+        // A reset is how a compromised account is taken back: end every session, including the one
+        // whoever held the old password is using. Before the commit, like DeactivateUserCommand.
+        await (_refreshTokenStore.RevokeAllAsync(user.Id, cancellationToken)).ConfigureAwait(false);
 
         _logger.LogInformation("Admin reset password for user: {Username} by {RequestUserId}",
             user.Username, (Guid)request.RequestUserId);

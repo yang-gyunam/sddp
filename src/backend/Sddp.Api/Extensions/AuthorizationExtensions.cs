@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Sddp.Abstractions.Constants;
 using Sddp.Abstractions.Enums;
 using Sddp.Abstractions.Interfaces;
@@ -10,12 +11,12 @@ using Sddp.Domain.Entities;
 namespace Sddp.Api.Extensions;
 
 /// <summary>
-/// Authorization policy extension methods.
+/// Authorization policy extension methods
 /// </summary>
 public static class AuthorizationExtensions
 {
     /// <summary>
-    /// Registers role-based and permission-based authorization policies.
+    /// Registers role-based and permission-based authorization policies
     /// </summary>
     public static IServiceCollection AddAuthorizationPolicies(this IServiceCollection services)
     {
@@ -38,10 +39,20 @@ public static class AuthorizationExtensions
             AddScopedPermissionPolicy(options, "CanCloseConversation", PermissionCodes.ConversationClose);
             AddScopedPermissionPolicy(options, "CanTriggerAnalysis", PermissionCodes.GenerationExecute);
 
+            // ===== Project member management policies =====
+
+            // Only the project owner or an admin can remove or block members
             options.AddPolicy("CanManageProjectMembers", policy =>
             {
                 policy.RequireAuthenticatedUser();
                 policy.Requirements.Add(new ProjectOwnerRequirement());
+            });
+
+            // ===== AI agent write-block policy =====
+            options.AddPolicy("NoAIWrite", policy =>
+            {
+                policy.RequireAuthenticatedUser();
+                policy.Requirements.Add(new NoAIWriteRequirement());
             });
 
             foreach (var permissionCode in PermissionCodes.All)
@@ -54,10 +65,16 @@ public static class AuthorizationExtensions
             }
         });
 
+        // The installed roles: shared roles plus edition contributions (none in the Free edition).
+        services.TryAddSingleton<SystemRoleCatalog>();
+
+        // Register custom policy handlers
         services.AddScoped<IScopedAuthorizationService, ScopedAuthorizationService>();
         services.AddScoped<IAuthorizationHandler, ScopedPermissionHandler>();
         services.AddScoped<IAuthorizationHandler, ScopedRoleHandler>();
         services.AddScoped<IAuthorizationHandler, ProjectOwnerHandler>();
+        services.AddScoped<IAuthorizationHandler, NoAIWriteHandler>();
+
         return services;
     }
 
@@ -87,14 +104,15 @@ public static class AuthorizationExtensions
 }
 
 /// <summary>
-/// Requirement that allows only the project owner or an admin.
+/// Requirement that allows only the project owner or an admin
+/// Uses route value `{id}` as the projectId and checks `Project.OwnerId`.
 /// </summary>
 public class ProjectOwnerRequirement : IAuthorizationRequirement
 {
 }
 
 /// <summary>
-/// Handler for the project-owner-or-admin requirement.
+/// Handler for the project-owner-or-admin requirement
 /// </summary>
 public class ProjectOwnerHandler : AuthorizationHandler<ProjectOwnerRequirement>
 {
@@ -163,5 +181,71 @@ public class ProjectOwnerHandler : AuthorizationHandler<ProjectOwnerRequirement>
         }
 
         context.Fail(new AuthorizationFailureReason(this, "Only the project owner or admin can manage project members"));
+    }
+}
+
+/// <summary>
+/// Requirement that blocks write operations for AI agents. Where the role catalog has no AI agent role
+/// (the Free edition) it is the same as <c>[Authorize]</c>.
+/// </summary>
+public class NoAIWriteRequirement : IAuthorizationRequirement
+{
+}
+
+/// <summary>
+/// Handler for the AI-agent write-block requirement
+/// </summary>
+public class NoAIWriteHandler : AuthorizationHandler<NoAIWriteRequirement>
+{
+    private static readonly RoleType[] AIAgentRoles = [RoleType.AIAgent];
+
+    private readonly IScopedAuthorizationService _authorizationService;
+    private readonly ITenantContext _tenantContext;
+    private readonly IHttpContextAccessor _httpContextAccessor;
+    private readonly SystemRoleCatalog _roles;
+
+    public NoAIWriteHandler(
+        IScopedAuthorizationService authorizationService,
+        ITenantContext tenantContext,
+        IHttpContextAccessor httpContextAccessor,
+        SystemRoleCatalog roles)
+    {
+        _authorizationService = authorizationService;
+        _tenantContext = tenantContext;
+        _httpContextAccessor = httpContextAccessor;
+        _roles = roles;
+    }
+
+    protected override async Task HandleRequirementAsync(
+        AuthorizationHandlerContext context,
+        NoAIWriteRequirement requirement)
+    {
+        // Nobody can hold a role the installation does not have, so there is nothing to look up.
+        if (!_roles.Contains(RoleType.AIAgent))
+        {
+            context.Succeed(requirement);
+            return;
+        }
+
+        if (!_tenantContext.UserId.HasValue || !_tenantContext.TenantId.HasValue)
+        {
+            return;
+        }
+
+        var cancellationToken = _httpContextAccessor.HttpContext?.RequestAborted
+            ?? CancellationToken.None;
+        var isAIAgent = await _authorizationService.HasAnyRoleAsync(
+            _tenantContext.UserId.Value,
+            _tenantContext.TenantId.Value,
+            _tenantContext.ProjectId,
+            AIAgentRoles,
+            cancellationToken);
+        if (isAIAgent)
+        {
+            context.Fail(new AuthorizationFailureReason(this, "AI agents are not allowed to perform write operations"));
+            return;
+        }
+
+        context.Succeed(requirement);
     }
 }

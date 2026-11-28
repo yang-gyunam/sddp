@@ -3,9 +3,6 @@ using Sddp.Abstractions.Enums;
 
 namespace Sddp.Domain.Entities;
 
-// Mirrors src/backend/Sddp.Domain/Entities/Role.cs without the AI agent role.
-// RoleConfiguration.cs is exported as-is, so every mapped property must exist here.
-
 /// <summary>
 /// Role entity
 /// </summary>
@@ -91,7 +88,8 @@ public class Role : EntityBase
     }
 
     /// <summary>
-    /// Creates the 6 default roles
+    /// Creates every system role definition. The seed keeps the ones in the installation's role
+    /// catalog (SystemRoleCatalog), so an edition without the AI agent role never creates it.
     /// </summary>
     public static IEnumerable<Role> CreateDefaultRoles()
     {
@@ -107,6 +105,8 @@ public class Role : EntityBase
             true, "QA_TESTER", "PROJECT", sortOrder: 6);
         yield return new Role(RoleType.Admin, "Admin", "Manages the overall system",
             true, "ADMIN", "SYSTEM", sortOrder: 1);
+        yield return new Role(RoleType.AIAgent, "AI Agent", "Performs automated analysis and notifications (read-only)",
+            true, "AI_AGENT", "SYSTEM", sortOrder: 99);
     }
 
     private static string GetDefaultCode(RoleType type) => type switch
@@ -117,9 +117,10 @@ public class Role : EntityBase
         RoleType.Reviewer => "REVIEWER",
         RoleType.QATester => "QA_TESTER",
         RoleType.Admin => "ADMIN",
+        RoleType.AIAgent => "AI_AGENT",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Unknown role type.")
     };
 
     private static string GetDefaultScope(RoleType type) =>
-        type is RoleType.Admin ? "SYSTEM" : "PROJECT";
+        type is RoleType.Admin or RoleType.AIAgent ? "SYSTEM" : "PROJECT";
 }

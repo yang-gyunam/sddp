@@ -3,11 +3,12 @@ using System.Net;
 using System.Text.Json;
 using Sddp.Abstractions.DTOs;
 using Sddp.Abstractions.Exceptions;
+using Sddp.Abstractions.Interfaces;
 
 namespace Sddp.Api.Middleware;
 
 /// <summary>
-/// Global exception handling middleware for the public runtime.
+/// Global exception handling middleware.
 /// </summary>
 public class ExceptionHandlingMiddleware
 {
@@ -112,6 +113,9 @@ public class ExceptionHandlingMiddleware
 
         LogException(exception, context, statusCode);
 
+        // Report to the diagnostics service when one is registered (fire-and-forget).
+        ReportError(context, exception, statusCode);
+
         context.Response.StatusCode = (int)statusCode;
         context.Response.ContentType = "application/json";
 
@@ -135,6 +139,42 @@ public class ExceptionHandlingMiddleware
             : "An unexpected error occurred";
 
         return ApiResponse<object>.Fail("INTERNAL_ERROR", message);
+    }
+
+    private void ReportError(HttpContext context, Exception exception, HttpStatusCode statusCode)
+    {
+        try
+        {
+            var client = context.RequestServices.GetService<IErrorReporterClient>();
+            if (client is null) return;
+
+            var correlationId = context.Items["CorrelationId"]?.ToString();
+            var userId = context.User?.FindFirst("sub")?.Value;
+            var tenantId = context.Items["TenantId"]?.ToString();
+
+            var payload = new ErrorReportPayload
+            {
+                Source = "BACKEND",
+                Severity = statusCode == HttpStatusCode.InternalServerError ? "ERROR" : "WARNING",
+                ErrorType = exception.GetType().Name,
+                Message = exception.Message,
+                StackTrace = exception.StackTrace,
+                RequestPath = context.Request.Path,
+                RequestMethod = context.Request.Method,
+                StatusCode = (int)statusCode,
+                CorrelationId = correlationId,
+                UserId = userId,
+                TenantId = tenantId,
+            };
+
+            _ = client.ReportAsync(payload.ForDiagnostics()).ContinueWith(
+                _ => _logger.LogWarning("Error reporter failed"),
+                TaskContinuationOptions.OnlyOnFaulted);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning("Error report was not accepted: {Type}", ex.GetType().Name);
+        }
     }
 
     private void LogException(Exception exception, HttpContext context, HttpStatusCode statusCode)

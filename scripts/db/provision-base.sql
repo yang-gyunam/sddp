@@ -579,6 +579,8 @@ CREATE TABLE specs (
  -- (EF Core: text )
  definitions TEXT, --
  acceptance_criteria TEXT, --
+ acceptance_conditions JSONB,
+ last_review_rejection JSONB,
 
  -- /
  owners TEXT NOT NULL DEFAULT '', -- (CSV)

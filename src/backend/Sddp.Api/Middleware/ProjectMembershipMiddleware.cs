@@ -6,6 +6,8 @@ using Sddp.Api.Authorization;
 using Sddp.Api.Services;
 using Sddp.Domain.Entities;
 
+using Sddp.Api.Security;
+
 namespace Sddp.Api.Middleware;
 
 /// <summary>
@@ -24,8 +26,6 @@ public class ProjectMembershipMiddleware
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
-
-    private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(5);
 
     public ProjectMembershipMiddleware(RequestDelegate next, ILogger<ProjectMembershipMiddleware> logger)
     {
@@ -82,17 +82,23 @@ public class ProjectMembershipMiddleware
             return;
         }
 
-        var cacheKey = $"project-membership:{userId.Value}:{projectId}";
-
-        var isMember = await cache.GetOrCreateAsync(cacheKey, async entry =>
+        async Task<bool> ReadMembershipAsync()
         {
-            entry.AbsoluteExpirationRelativeToNow = CacheDuration;
-
             var memberRepo = unitOfWork.Repository<ProjectMember>();
             var count = await memberRepo.CountAsync(
                 m => m.UserId == userId.Value && m.ProjectId == projectId && m.IsActive);
             return count > 0;
-        });
+        }
+
+        // A recently revoked membership is read from the database until its record expires, so a
+        // "yes" cached by a request that raced the revocation cannot reopen the project.
+        var isMember = ProjectMembershipCache.IsRevoked(cache, userId.Value, projectId)
+            ? await ReadMembershipAsync()
+            : await cache.GetOrCreateAsync(ProjectMembershipCache.Key(userId.Value, projectId), async entry =>
+            {
+                entry.AbsoluteExpirationRelativeToNow = ProjectMembershipCache.Duration;
+                return await ReadMembershipAsync();
+            });
 
         if (!isMember)
         {

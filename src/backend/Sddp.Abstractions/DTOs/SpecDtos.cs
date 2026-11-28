@@ -15,7 +15,8 @@ public record CreateSpecDto(
     string Owners = "",
     string ReviewTrigger = "",
     string? RequirementId = null,
-    string? BornFromConversationId = null);
+    string? BornFromConversationId = null,
+    IReadOnlyList<SpecAcceptanceConditionDto>? AcceptanceConditions = null);
 
 public record UpdateSpecDto(
     string Title,
@@ -29,7 +30,9 @@ public record UpdateSpecDto(
     string Owners,
     string ReviewTrigger,
     string? RequirementId = null,
-    string? BornFromConversationId = null);
+    string? BornFromConversationId = null,
+    IReadOnlyList<SpecAcceptanceConditionDto>? AcceptanceConditions = null,
+    string? ExpectedVersion = null);
 
 public record SpecDto(
     string Id,
@@ -79,7 +82,9 @@ public record SpecDetailDto(
     DateTimeOffset ValidFrom,
     DateTimeOffset? ValidTo,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    IReadOnlyList<SpecAcceptanceConditionDto>? AcceptanceConditions = null,
+    SpecReviewRejectionDto? LastReviewRejection = null);
 
 public record SpecPageDto(
     IEnumerable<SpecDto> Items,
@@ -95,7 +100,15 @@ public record SpecLinkRequirementDto(
     string RequirementId);
 
 public record SpecRejectDto(
-    string? Reason = null);
+    string? Reason = null,
+    string? Category = null,
+    string? ExpectedVersion = null);
+
+public sealed record SpecReviewRejectionDto(string ReviewVersion, string? Category, string? Reason, DateTimeOffset RejectedAt)
+{
+    public const string CriteriaChange = "criteria-change";
+    public const string ImplementationChange = "implementation-change";
+}
 
 public record SignOffDto(
     string Id,

@@ -15,11 +15,19 @@ public class DatabaseSeeder
 {
     private readonly SddpDbContext _context;
     private readonly ILogger<DatabaseSeeder> _logger;
+    private readonly SystemRoleCatalog _roles;
+    private readonly IReadOnlyList<IDatabaseSeedContributor> _contributors;
 
-    public DatabaseSeeder(SddpDbContext context, ILogger<DatabaseSeeder> logger)
+    public DatabaseSeeder(
+        SddpDbContext context,
+        ILogger<DatabaseSeeder> logger,
+        SystemRoleCatalog roles,
+        IEnumerable<IDatabaseSeedContributor> contributors)
     {
         _context = context;
         _logger = logger;
+        _roles = roles;
+        _contributors = contributors.ToArray();
     }
 
     /// <summary>
@@ -33,7 +41,7 @@ public class DatabaseSeeder
         {
             // 1. Reconcile roles, permissions, and role-permission mappings
             var authorizationResult = await AuthorizationSeedSynchronizer
-                .SynchronizeAsync(_context)
+                .SynchronizeAsync(_context, _roles.Roles)
                 .ConfigureAwait(false);
             _logger.LogInformation(
                 "Authorization seed synchronized: {CreatedRoles} roles, {CreatedPermissions} permissions, " +
@@ -47,9 +55,14 @@ public class DatabaseSeeder
             // 2. Seed the default administrator account
             await (SeedAdminUserAsync()).ConfigureAwait(false);
 
-
-            // 4. Seed SDDP domain glossary terms
+            // 3. Seed SDDP domain glossary terms
             await (SeedGlossaryTermsAsync()).ConfigureAwait(false);
+
+            // 4. Seed what the installed edition adds (none in the Free edition)
+            foreach (var contributor in _contributors)
+            {
+                await contributor.SeedAsync(_context).ConfigureAwait(false);
+            }
 
             _logger.LogInformation("Database seeding completed successfully");
         }
@@ -105,6 +118,7 @@ public class DatabaseSeeder
             _logger.LogWarning("Admin role not found, admin user created without role");
         }
     }
+
     /// <summary>
     /// Seeds SDDP domain glossary terms
     /// </summary>

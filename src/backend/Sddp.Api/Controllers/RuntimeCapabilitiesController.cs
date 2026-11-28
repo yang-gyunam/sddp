@@ -18,7 +18,8 @@ public sealed class RuntimeCapabilitiesController(DistributionInfo distribution,
     public async Task<IActionResult> Get()
     {
         var canConfigure = distribution.AiInstalled
-            && (await authorization.AuthorizeAsync(User, null, "CanManageUsers")).Succeeded;
+            && (await authorization.AuthorizeAsync(User, null, "CanManageUsers")).Succeeded
+            && (await authorization.AuthorizeAsync(User, null, "NoAIWrite")).Succeeded;
         return Ok(ApiResponse<RuntimeCapabilitiesResponse>.Ok(new(1, distribution.Edition,
             distribution.AiInstalled, distribution.DeploymentEnabled, canConfigure)));
     }

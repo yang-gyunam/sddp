@@ -173,6 +173,8 @@ public class UnitOfWork : IUnitOfWork
         }
         catch (DbUpdateConcurrencyException exception)
         {
+            if (exception.Entries.Any(entry => entry.Entity is Spec))
+                throw new ConflictException("The specification changed after you opened it. Reload its latest version.");
             if (exception.Entries.Any(entry => entry.Entity is Diagram))
                 throw new ConflictException("The diagram changed after you opened it. Reload its latest revision.");
             if (exception.Entries.Any(entry => entry.Entity is Project))

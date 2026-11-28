@@ -43,7 +43,7 @@ public class ProjectRepositoryController(ISender sender) : BaseApiController
     [HttpPut]
     [ResourceScope<Project>("id")]
     [RequirePermission(PermissionCodes.ProjectUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     [ProducesResponseType(typeof(ApiResponse<ProjectRepositoryDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Save(string id, [FromBody] UpdateProjectRepositoryDto dto, CancellationToken ct)
@@ -59,7 +59,7 @@ public class ProjectRepositoryController(ISender sender) : BaseApiController
     [HttpPost("check")]
     [ResourceScope<Project>("id")]
     [RequirePermission(PermissionCodes.ProjectUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     [ProducesResponseType(typeof(ApiResponse<ProjectRepositoryDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -74,7 +74,7 @@ public class ProjectRepositoryController(ISender sender) : BaseApiController
     [HttpPost("confirm")]
     [ResourceScope<Project>("id")]
     [RequirePermission(PermissionCodes.ProjectUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     [ProducesResponseType(typeof(ApiResponse<ProjectRepositoryDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Confirm(string id, [FromBody] RepositoryVersionDto dto, CancellationToken ct)

@@ -1,3 +1,4 @@
+using Sddp.Abstractions.Constants;
 using Sddp.Abstractions.DTOs;
 using Sddp.Abstractions.Interfaces;
 using Sddp.Abstractions.ValueObjects;
@@ -15,17 +16,17 @@ internal static class SystemConfigHelpers
     {
         var repo = unitOfWork.Repository<SystemConfigEntity>();
 
-        var globalConfigs = await repo.FindAsync(
+        var globalConfigs = await (repo.FindAsync(
             c => c.TenantId == null && c.ProjectId == null && c.IsActive,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken)).ConfigureAwait(false);
 
         var result = globalConfigs.ToList();
 
         if (tenantId != null)
         {
-            var tenantConfigs = await repo.FindAsync(
+            var tenantConfigs = await (repo.FindAsync(
                 c => c.TenantId == tenantId && c.ProjectId == null && c.IsActive,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken)).ConfigureAwait(false);
 
             foreach (var config in tenantConfigs)
             {
@@ -43,9 +44,9 @@ internal static class SystemConfigHelpers
 
         if (tenantId != null && projectId != null)
         {
-            var projectConfigs = await repo.FindAsync(
+            var projectConfigs = await (repo.FindAsync(
                 c => c.TenantId == tenantId && c.ProjectId == projectId && c.IsActive,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken)).ConfigureAwait(false);
 
             foreach (var config in projectConfigs)
             {
@@ -117,15 +118,14 @@ internal static class SystemConfigHelpers
     {
         if (projectId != null && tenantId != null)
         {
-            var tenantConfig = await FindExactConfigAsync(
+            var tenantConfig = await (FindExactConfigAsync(
                 unitOfWork,
                 configGroup,
                 configKey,
                 tenantId,
                 null,
                 includeInactive: false,
-                cancellationToken).ConfigureAwait(false);
-
+                cancellationToken)).ConfigureAwait(false);
             if (tenantConfig != null)
             {
                 return tenantConfig;
@@ -134,14 +134,14 @@ internal static class SystemConfigHelpers
 
         if (tenantId != null)
         {
-            return await FindExactConfigAsync(
+            return await (FindExactConfigAsync(
                 unitOfWork,
                 configGroup,
                 configKey,
                 null,
                 null,
                 includeInactive: false,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken)).ConfigureAwait(false);
         }
 
         return null;
@@ -160,14 +160,16 @@ internal static class SystemConfigHelpers
             IsReadonly: config.IsReadonly);
     }
 
-    internal static SystemConfigDto BuildSystemConfig(IEnumerable<SystemConfigEntity> configs)
+    internal static SystemConfigDto BuildSystemConfig(
+        IEnumerable<SystemConfigEntity> configs,
+        SystemConfigDefaults defaults)
     {
         return new SystemConfigDto(
-            General: BuildGeneralConfig(configs),
+            General: BuildGeneralConfig(configs, defaults),
             Auth: BuildAuthConfig(configs),
             Storage: BuildStorageConfig(configs),
             Performance: BuildPerformanceConfig(configs),
-            AiAgent: BuildAiAgentConfig(configs));
+            AiAgent: BuildAiAgentConfig(configs, defaults));
     }
 
     private static string GetConfigValue(IEnumerable<SystemConfigEntity> configs, string group, string key, string defaultValue = "")
@@ -182,9 +184,7 @@ internal static class SystemConfigHelpers
         GlobalUniqueId? projectId,
         CancellationToken cancellationToken)
     {
-        var configs = await GetAllConfigsWithFallbackAsync(unitOfWork, tenantId, projectId, cancellationToken)
-            .ConfigureAwait(false);
-
+        var configs = await (GetAllConfigsWithFallbackAsync(unitOfWork, tenantId, projectId, cancellationToken)).ConfigureAwait(false);
         return GetBoolConfigValue(configs, "aiAgent", "enabled", false);
     }
 
@@ -206,14 +206,14 @@ internal static class SystemConfigHelpers
         return decimal.TryParse(value, out var result) ? result : defaultValue;
     }
 
-    private static GeneralConfigDto BuildGeneralConfig(IEnumerable<SystemConfigEntity> configs)
+    private static GeneralConfigDto BuildGeneralConfig(IEnumerable<SystemConfigEntity> configs, SystemConfigDefaults defaults)
     {
         return new GeneralConfigDto(
             SiteName: GetConfigValue(configs, "general", "siteName", "SDDP"),
             SiteUrl: GetConfigValue(configs, "general", "siteUrl", "https://sddp.example.com"),
             AdminEmail: GetConfigValue(configs, "general", "adminEmail", "admin@example.com"),
-            DefaultLocale: GetConfigValue(configs, "general", "defaultLocale", "en-US"),
-            DefaultTimezone: GetConfigValue(configs, "general", "defaultTimezone", "UTC"));
+            DefaultLocale: GetConfigValue(configs, "general", "defaultLocale", defaults.DefaultLocale),
+            DefaultTimezone: GetConfigValue(configs, "general", "defaultTimezone", defaults.DefaultTimezone));
     }
 
     private static AuthConfigDto BuildAuthConfig(IEnumerable<SystemConfigEntity> configs)
@@ -248,18 +248,18 @@ internal static class SystemConfigHelpers
             RateLimitPerMinute: GetIntConfigValue(configs, "performance", "rateLimitPerMinute", 100));
     }
 
-    private static AiAgentConfigDto BuildAiAgentConfig(IEnumerable<SystemConfigEntity> configs)
+    private static AiAgentConfigDto BuildAiAgentConfig(IEnumerable<SystemConfigEntity> configs, SystemConfigDefaults defaults)
     {
         var apiKeyConfig = configs.FirstOrDefault(c => c.ConfigGroup == "aiAgent" && c.ConfigKey == "apiKey");
         var apiKeyValue = apiKeyConfig?.IsSensitive == true ? "***" : apiKeyConfig?.ConfigValue;
 
         return new AiAgentConfigDto(
             Enabled: GetBoolConfigValue(configs, "aiAgent", "enabled", false),
-            Provider: GetConfigValue(configs, "aiAgent", "provider", "Disabled"),
-            Model: GetConfigValue(configs, "aiAgent", "model", string.Empty),
-            Endpoint: GetConfigValue(configs, "aiAgent", "endpoint", string.Empty),
+            Provider: GetConfigValue(configs, "aiAgent", "provider", defaults.AiProvider),
+            Model: GetConfigValue(configs, "aiAgent", "model", defaults.AiModel),
+            Endpoint: GetConfigValue(configs, "aiAgent", "endpoint", defaults.AiEndpoint),
             ApiKey: string.IsNullOrEmpty(apiKeyValue) ? null : apiKeyValue,
-            MaxTokens: GetIntConfigValue(configs, "aiAgent", "maxTokens", 0),
-            Temperature: GetDecimalConfigValue(configs, "aiAgent", "temperature", 0));
+            MaxTokens: GetIntConfigValue(configs, "aiAgent", "maxTokens", defaults.AiMaxTokens),
+            Temperature: GetDecimalConfigValue(configs, "aiAgent", "temperature", defaults.AiTemperature));
     }
 }

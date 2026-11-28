@@ -357,9 +357,9 @@ public sealed class AddProjectMemberCommandHandler : IRequestHandler<AddProjectM
             throw new SddpException("ADD_MEMBER_FAILED",
                 $"Invalid role: {request.RoleName}");
 
-        if (roleType is RoleType.Admin)
+        if (roleType is RoleType.Admin or RoleType.AIAgent)
             throw new SddpException("ADD_MEMBER_FAILED",
-                "Cannot assign the Admin system role as a project member role");
+                "Cannot assign system roles (Admin, AIAgent) as project member role");
 
         var roles = await (roleRepo.FindAsync(r => r.Type == roleType, cancellationToken)).ConfigureAwait(false);
         var role = roles.FirstOrDefault()

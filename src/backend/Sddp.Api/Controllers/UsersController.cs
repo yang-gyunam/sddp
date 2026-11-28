@@ -187,7 +187,7 @@ public class UsersController : BaseApiController
     [ResourceScopeExempt("Creation endpoint: the user does not exist yet, and a user belongs to a tenant rather than a project; the UserManage permission and this action's write policies guard it.")]
     [RequirePermission(PermissionCodes.UserManage)]
     [Authorize(Policy = "CanManageUsers")]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> CreateUser(
         [FromBody] CreateUserDto dto,
         CancellationToken cancellationToken)
@@ -215,7 +215,7 @@ public class UsersController : BaseApiController
     [ResourceScopeExempt("User is an identity record with no ProjectId; the handler writes only tenant-axis role rows for the caller's tenant, guarded by the UserManage permission.")]
     [RequirePermission(PermissionCodes.UserManage)]
     [Authorize(Policy = "CanManageUsers")]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> UpdateUser(
         string id,
         [FromBody] UpdateSystemUserDto dto,
@@ -249,7 +249,7 @@ public class UsersController : BaseApiController
     [ResourceScopeExempt("User is an identity record with no ProjectId, so no project can be resolved; the UserManage permission and this action's write policies are what guard the change.")]
     [RequirePermission(PermissionCodes.UserManage)]
     [Authorize(Policy = "CanManageUsers")]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> DeactivateUser(
         string id,
         CancellationToken cancellationToken)
@@ -280,7 +280,7 @@ public class UsersController : BaseApiController
     [ResourceScopeExempt("User is an identity record with no ProjectId, so no project can be resolved; the UserManage permission and this action's write policies are what guard the change.")]
     [RequirePermission(PermissionCodes.UserManage)]
     [Authorize(Policy = "CanManageUsers")]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> ActivateUser(
         string id,
         CancellationToken cancellationToken)
@@ -311,7 +311,7 @@ public class UsersController : BaseApiController
     [ResourceScopeExempt("User is an identity record with no ProjectId, so no project can be resolved; the UserManage permission and this action's write policies are what guard the reset.")]
     [RequirePermission(PermissionCodes.UserManage)]
     [Authorize(Policy = "CanManageUsers")]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> ResetPassword(
         string id,
         CancellationToken cancellationToken)
@@ -366,7 +366,7 @@ public class UsersController : BaseApiController
     [HttpPut("me/preferences")]
     [ResourceScopeExempt("Personal settings keyed by the caller's own NameIdentifier claim, so a user can only ever write their own row.")]
     [MutationAuthorizationExempt("A user may update only their own preferences.")]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> UpdateCurrentUserPreferences(
         [FromBody] UserPreferencesDto dto,
         CancellationToken cancellationToken)
@@ -418,7 +418,7 @@ public class UsersController : BaseApiController
     [HttpPut("me/notifications")]
     [ResourceScopeExempt("Personal notification settings keyed by the caller's own NameIdentifier claim, so a user can only ever write their own row.")]
     [MutationAuthorizationExempt("A user may update only their own notification settings.")]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> UpdateNotificationSettings(
         [FromBody] NotificationSettingsDto dto,
         CancellationToken cancellationToken)
@@ -446,7 +446,7 @@ public class UsersController : BaseApiController
     [HttpPut("me/profile")]
     [ResourceScopeExempt("Personal profile keyed by the caller's own NameIdentifier claim, so a user can only ever write their own record.")]
     [MutationAuthorizationExempt("A user may update only their own profile.")]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> UpdateCurrentUserProfile(
         [FromBody] UpdateProfileDto dto,
         CancellationToken cancellationToken)

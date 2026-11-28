@@ -45,6 +45,21 @@ public sealed class DatabaseReadinessHealthCheck(IConfiguration configuration) :
                 return HealthCheckResult.Unhealthy("Database base data is missing.");
             }
 
+            // Specs map these nullable columns; a database upgraded without V030/V032 fails every Spec read.
+            const string specColumnsSql = """
+                SELECT string_agg(required.migration, ' and ' ORDER BY required.migration)
+                FROM (VALUES ('acceptance_conditions', 'V030'), ('last_review_rejection', 'V032')) AS required(name, migration)
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM information_schema.columns c
+                    WHERE c.table_schema = 'public' AND c.table_name = 'specs' AND c.column_name = required.name);
+                """;
+
+            await using (var specColumnsCommand = new NpgsqlCommand(specColumnsSql, connection))
+            {
+                if (await specColumnsCommand.ExecuteScalarAsync(cancellationToken) is string missing)
+                    return HealthCheckResult.Unhealthy($"Specification review columns are missing. Apply migration {missing}.");
+            }
+
             const string storageReadinessSql = """
                 SELECT name, to_regclass(name) IS NOT NULL AS present,
                        bool_and(coalesce(has_table_privilege(to_regclass(name), privilege), false)) AS usable

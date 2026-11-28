@@ -1,7 +1,9 @@
 <script lang="ts">
-  interface Props {
-    projectId: string;
-    members?: { userId: string; displayName: string; role: string }[];
-  }
-  let { projectId: _projectId, members: _members = [] }: Props = $props();
+  import EditionSlot from '../../../edition/EditionSlot.svelte';
+  import { editionSlot, type ProjectToolsExtensionProps } from '../../../edition/registry';
+
+  // Project tools beyond the shared ones exist only where the edition provides them.
+  let props: ProjectToolsExtensionProps = $props();
 </script>
+
+<EditionSlot load={editionSlot('ProjectToolsExtension')} {props} />

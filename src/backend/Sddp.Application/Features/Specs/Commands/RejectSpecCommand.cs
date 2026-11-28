@@ -16,8 +16,13 @@ public sealed record RejectSpecCommand(
     GlobalUniqueId ProjectId,
     GlobalUniqueId SpecId,
     GlobalUniqueId UserId,
-    string? Reason) : ICommand<SpecDto?>, IAuditableRequest<SpecDto?>
+    string? Reason,
+    string? Category = null,
+    string? ExpectedVersion = null) : ICommand<SpecDto?>, IAuditableRequest<SpecDto?>, IReindexesSpecs<SpecDto?>
 {
+    // A status change moves updated_at and the version, which retires the current index.
+    public IReadOnlyList<Guid> GetReindexedSpecIds(SpecDto? response) => response is null ? [] : [SpecId.ToGuid()];
+
     public AuditLogRequest? AuditLog { get; set; }
 
     public AuditLogRequest? GetAuditLogRequest(SpecDto? response) => AuditLog;
@@ -45,11 +50,16 @@ public sealed class RejectSpecCommandHandler : IRequestHandler<RejectSpecCommand
             return null;
         }
 
+        var reviewVersion = spec.Version.ToString();
+        if (request.ExpectedVersion is { } expected && expected != reviewVersion)
+            throw new ConflictException("The specification changed after you opened the review. Reload its latest version.");
+
+        var reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim();
         var previousStatus = spec.Status;
-        var rejectResult = spec.Reject();
+        var rejectResult = spec.Reject(reason, request.Category);
         rejectResult.EnsureSuccess("REJECT_ERROR");
         spec.SetUpdatedBy(request.UserId);
-        spec.RecordStatusChange(request.UserId, previousStatus, spec.Status, request.Reason);
+        spec.RecordStatusChange(request.UserId, previousStatus, spec.Status, reason);
 
         await (specRepo.UpdateAsync(spec, cancellationToken)).ConfigureAwait(false);
         await (_unitOfWork.SaveChangesAsync(cancellationToken)).ConfigureAwait(false);
@@ -63,7 +73,9 @@ public sealed class RejectSpecCommandHandler : IRequestHandler<RejectSpecCommand
             {
                 from = previousStatus.ToString(),
                 to = spec.Status.ToString(),
-                reason = request.Reason
+                reason,
+                category = request.Category,
+                reviewVersion
             },
             request.TenantId,
             request.ProjectId);

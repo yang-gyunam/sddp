@@ -68,10 +68,10 @@ export default defineConfig({
           timeout: 180 * 1000,
         },
         {
-          command: 'npm run dev',
+          command: 'npm run build && npm run preview -- --host 0.0.0.0 --port 3500 --strictPort',
           url: 'http://localhost:3500',
           reuseExistingServer: !process.env.CI,
-          timeout: 120 * 1000,
+          timeout: 240 * 1000,
         },
       ],
 });

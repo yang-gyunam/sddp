@@ -1,8 +1,11 @@
 import { RouterService } from '@sddp/shell';
+import { editionSlot } from '../../edition/registry';
 import type { ProjectSearchHit } from '../services/ProjectSearchService';
 
 /** Reuse the reference tab contract. Project-only viewers carry the source in their URL for reload/back. */
 export function openProjectSearchHit(projectId: string, hit: ProjectSearchHit): void {
+  // Kinds only the edition knows (for example saved AI chats) go to the edition first.
+  if (editionSlot('openProjectSearchHit')?.(projectId, hit)) return;
   const base = '/project/' + encodeURIComponent(projectId);
   if (['spec', 'requirement', 'glossary', 'conversation'].includes(hit.kind)) {
     window.dispatchEvent(

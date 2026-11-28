@@ -72,6 +72,14 @@ public class SpecConfiguration : IEntityTypeConfiguration<Spec>
             .HasColumnName("acceptance_criteria")
             .HasColumnType("text");
 
+        builder.Property(s => s.AcceptanceConditionsJson)
+            .HasColumnName("acceptance_conditions")
+            .HasColumnType("jsonb");
+
+        builder.Property(s => s.LastReviewRejectionJson)
+            .HasColumnName("last_review_rejection")
+            .HasColumnType("jsonb");
+
         builder.Property(s => s.Owners)
             .HasConversion(
                 owners => owners.ToCsv(),
@@ -87,6 +95,7 @@ public class SpecConfiguration : IEntityTypeConfiguration<Spec>
 
         builder.Property(s => s.Status)
             .HasColumnName("status_code_id")
+            .IsConcurrencyToken()
             .HasConversion(
                 e => WellKnownCodes.SpecStatusToId[e],
                 id => WellKnownCodes.IdToSpecStatus[id])
@@ -122,6 +131,7 @@ public class SpecConfiguration : IEntityTypeConfiguration<Spec>
                 v => v.ToString(),
                 str => SemanticVersion.Parse(str))
             .HasColumnName("version")
+            .IsConcurrencyToken()
             .HasMaxLength(50)
             .IsRequired();
 
@@ -135,7 +145,8 @@ public class SpecConfiguration : IEntityTypeConfiguration<Spec>
             .HasConversion(
                 ts => ts.HasValue ? ts.Value.ToDateTimeOffset() : (DateTimeOffset?)null,
                 dto => dto.HasValue ? Timestamp.FromDateTimeOffset(dto.Value) : null)
-            .HasColumnName("valid_to");
+            .HasColumnName("valid_to")
+            .IsConcurrencyToken();
 
         // AuditableEntityBase
         builder.Property(s => s.CreatedBy)

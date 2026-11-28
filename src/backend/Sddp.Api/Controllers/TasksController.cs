@@ -138,7 +138,7 @@ public class TasksController : BaseApiController
     [HttpPost]
     [ResourceScopeExempt("Creation endpoint: the resource does not exist yet, so there is nothing to resolve a project from.")]
     [RequirePermission(PermissionCodes.TaskCreate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> CreateTask(
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
         [FromHeader(Name = "X-Project-Id")] string? projectIdHeader,
@@ -179,7 +179,7 @@ public class TasksController : BaseApiController
     [HttpPut("{id}")]
     [ResourceScope<TaskItem>("id", OnNullProject = NullProjectPolicy.Personal)]
     [RequirePermission(PermissionCodes.TaskUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> UpdateTask(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -216,7 +216,7 @@ public class TasksController : BaseApiController
     [HttpPut("{id}/status")]
     [ResourceScope<TaskItem>("id", OnNullProject = NullProjectPolicy.Personal)]
     [RequirePermission(PermissionCodes.TaskUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> UpdateTaskStatus(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -253,7 +253,7 @@ public class TasksController : BaseApiController
     [HttpPost("{id}/time-logs")]
     [ResourceScope<TaskItem>("id", OnNullProject = NullProjectPolicy.Personal)]
     [RequirePermission(PermissionCodes.TaskUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> AddTimeLog(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -290,7 +290,7 @@ public class TasksController : BaseApiController
     [HttpDelete("{id}")]
     [ResourceScope<TaskItem>("id", OnNullProject = NullProjectPolicy.Personal)]
     [RequirePermission(PermissionCodes.TaskDelete)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> DeleteTask(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -431,7 +431,7 @@ public class TasksController : BaseApiController
     [HttpPut("{id}/position")]
     [ResourceScope<TaskItem>("id", OnNullProject = NullProjectPolicy.Personal)]
     [RequirePermission(PermissionCodes.TaskUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> UpdateTaskPosition(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -468,7 +468,7 @@ public class TasksController : BaseApiController
     [HttpPost("{id}/linked-items")]
     [ResourceScope<TaskItem>("id", OnNullProject = NullProjectPolicy.Personal)]
     [RequirePermission(PermissionCodes.TaskUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> AddLinkedItem(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -505,7 +505,7 @@ public class TasksController : BaseApiController
     [HttpDelete("{id}/linked-items/{linkedItemId}")]
     [ResourceScope<TaskItem>("id", OnNullProject = NullProjectPolicy.Personal)]
     [RequirePermission(PermissionCodes.TaskUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> RemoveLinkedItem(
         Guid id,
         Guid linkedItemId,

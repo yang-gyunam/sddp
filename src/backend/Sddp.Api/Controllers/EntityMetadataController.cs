@@ -58,7 +58,7 @@ public class EntityMetadataController : BaseApiController
     [HttpPost]
     [ResourceScope<Spec>("specId")]
     [RequirePermission(PermissionCodes.GenerationExecute)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> CreateEntity(
         Guid specId,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -93,7 +93,7 @@ public class EntityMetadataController : BaseApiController
     [HttpPut("{entityId}")]
     [ResourceScope<Sddp.Domain.Entities.EntityMetadata>("entityId")]
     [RequirePermission(PermissionCodes.GenerationExecute)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> UpdateEntity(
         Guid specId,
         Guid entityId,
@@ -129,7 +129,7 @@ public class EntityMetadataController : BaseApiController
     [HttpDelete("{entityId}")]
     [ResourceScope<Sddp.Domain.Entities.EntityMetadata>("entityId")]
     [RequirePermission(PermissionCodes.GenerationRollback)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> DeleteEntity(
         Guid specId,
         Guid entityId,

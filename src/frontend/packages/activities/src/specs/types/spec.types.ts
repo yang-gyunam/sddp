@@ -43,7 +43,35 @@ export interface Spec {
 /**
  * Spec detail (extended information)
  */
+export interface SpecAcceptanceCondition {
+  id: string;
+  start: number;
+  quote: string;
+  declarationIdentity: string;
+  ruleId: string;
+  expected: string;
+  test?: { target: string; name: string } | null;
+}
+
+export interface SpecConditionObservation {
+  conditionId: string;
+  status: 'satisfied' | 'violated' | 'unverified';
+  reason: string;
+  observed: string | null;
+  locations: { documentPath: string; span: { start: number; length: number } }[];
+}
+
+export interface SpecConditionTestObservation {
+  conditionId: string;
+  snapshotId: string;
+  commit: string;
+  runId: string | null;
+  status: string;
+}
+
 export interface SpecDetail extends Spec {
+  acceptanceConditions?: SpecAcceptanceCondition[];
+  lastReviewRejection?: SpecReviewRejection | null;
   context: string;
   scope: string;
   outOfScope: string;
@@ -78,6 +106,7 @@ export interface SpecPage {
 // ============================================
 
 export interface CreateSpecRequest {
+  acceptanceConditions?: SpecAcceptanceCondition[];
   code: string;
   title: string;
   description: string;
@@ -94,6 +123,8 @@ export interface CreateSpecRequest {
 }
 
 export interface UpdateSpecRequest {
+  acceptanceConditions?: SpecAcceptanceCondition[];
+  expectedVersion?: string;
   title: string;
   description: string;
   decision: string;
@@ -116,8 +147,24 @@ export interface LinkRequirementRequest {
   requirementId: string;
 }
 
+export const SPEC_REJECTION_LABELS = {
+  'criteria-change': 'Revise acceptance criteria',
+  'implementation-change': 'Revise implementation',
+};
+
+export type SpecRejectionCategory = keyof typeof SPEC_REJECTION_LABELS;
+
 export interface RejectRequest {
   reason?: string;
+  category?: SpecRejectionCategory;
+  expectedVersion?: string;
+}
+
+export interface SpecReviewRejection {
+  reviewVersion: string;
+  rejectedAt: string;
+  reason?: string | null;
+  category?: SpecRejectionCategory | null;
 }
 
 // ============================================

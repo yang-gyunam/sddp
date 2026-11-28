@@ -4,7 +4,7 @@ This guide covers the supported public-repository workflow for running SDDP, pro
 
 ## Scope
 
-This is the free edition. See [release notes](../RELEASE.md) for the current support scope and limitations.
+This is the Free edition. See [release notes](../RELEASE.md) for the current support scope and limitations.
 
 The public repository includes:
 
@@ -362,11 +362,16 @@ For Free 0.5.0/0.5.1, rehearse [migrations V021 through V025](../scripts/db/READ
 on a restored copy before upgrading the installation. If a Free 0.6.0 upgrade applied
 only V021 through V024, apply [V025 for weekly statistics consent](../scripts/db/README.md#weekly-statistics-consent).
 For Free 0.4.0/0.4.1, apply the
-[repository migrations](deploy/repository-050.md) first. For all existing installations, including
-Free 0.6.1, apply the [V027 search migration and runtime grants](../scripts/db/README.md#project-search)
-before starting the updated API. Update the API and frontend together and reload open browser tabs.
-Check that the app status bar and API report the same version. If a
-tab kept open during deployment cannot load a screen, reload it to replace references to old assets.
+[repository migrations](deploy/repository-050.md) first. For installations that have yet to apply V027,
+follow the [search migration and runtime grants](../scripts/db/README.md#project-search) before
+applying the specification migrations below.
+
+### Upgrade from Free 0.8.0
+
+1. Stop services that write to the database or API files. Back up the database and API files together and rehearse the upgrade on a restored copy. [Backup and recovery](deploy/api-data.md)
+2. As the migration owner, apply V030 and V032 in a single transaction before starting the updated API. Existing specifications retain their data. [Migration commands](../scripts/db/README.md#specification-acceptance-conditions-and-review-rejection)
+3. Update the API and frontend together. Check that `/health` returns HTTP 200 and that the app status bar and API report the same version. If a required column is missing, `/health` returns HTTP 503 and identifies the migration to apply.
+4. Reload open tabs and sign in again once. Sessions created before the upgrade cannot renew.
 
 ## Artifact generation scope
 

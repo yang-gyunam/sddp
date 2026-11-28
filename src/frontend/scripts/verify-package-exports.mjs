@@ -1,10 +1,35 @@
-import { access, readFile } from 'node:fs/promises';
+import { access, readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const packageNames = ['ui', 'shell', 'activities'];
 const errors = [];
+
+/**
+ * A subpath pattern (./dist/*.pro.js) exposes what the build emits for matching sources. It may match
+ * nothing -- the Free edition has no *.pro sources -- but every source it covers must have been emitted.
+ */
+async function checkPattern(packageRoot, target) {
+  const [prefix, suffix, extra] = target.value.split('*');
+  const emitted = { '.js': '.ts', '.d.ts': '.ts' };
+  const extension = Object.keys(emitted).find((candidate) => suffix.endsWith(candidate));
+  if (extra !== undefined || prefix !== './dist/' || !extension) {
+    errors.push(`${target.keyPath} must be one ./dist/*<name>.js or .d.ts pattern: ${target.value}`);
+    return;
+  }
+  const sourceSuffix = suffix.slice(0, -extension.length) + emitted[extension];
+  const sources = (await readdir(path.join(packageRoot, 'src'), { recursive: true }))
+    .filter((name) => name.endsWith(sourceSuffix) && !name.endsWith('.svelte' + sourceSuffix));
+  for (const source of sources) {
+    const output = prefix + source.slice(0, -sourceSuffix.length) + suffix;
+    try {
+      await access(path.resolve(packageRoot, output));
+    } catch {
+      errors.push(`${target.keyPath} covers src/${source}, but ${output} was not emitted`);
+    }
+  }
+}
 
 function collectTargets(value, keyPath, targets) {
   if (typeof value === 'string') {
@@ -43,6 +68,11 @@ for (const packageName of packageNames) {
   for (const target of targets) {
     if (!target.value.startsWith('./dist/')) {
       errors.push(`${target.keyPath} must target ./dist/: ${target.value}`);
+      continue;
+    }
+
+    if (target.value.includes('*')) {
+      await checkPattern(packageRoot, target);
       continue;
     }
 

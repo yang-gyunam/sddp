@@ -3,7 +3,8 @@ using Sddp.Abstractions.Enums;
 namespace Sddp.Abstractions.Constants;
 
 /// <summary>
-/// Public distribution role-permission matrix.
+/// Executable role-permission seed contract. The user-roles business document and the SQL seed
+/// mirror it; RolePermissionSeedContractTests keeps the three equal.
 /// </summary>
 public static class RolePermissionMatrix
 {
@@ -78,6 +79,18 @@ public static class RolePermissionMatrix
             PermissionCodes.ConversationPost,
             PermissionCodes.RequirementRead, PermissionCodes.GlossaryRead,
             PermissionCodes.ProjectRead,
+            PermissionCodes.TaskCreate, PermissionCodes.TaskRead, PermissionCodes.TaskUpdate,
+            PermissionCodes.KnowledgeRead
+        ],
+        RoleType.AIAgent =>
+        [
+            PermissionCodes.DiagramRead,
+            PermissionCodes.SpecRead,
+            PermissionCodes.ConversationCreate, PermissionCodes.ConversationRead,
+            PermissionCodes.ConversationPost,
+            PermissionCodes.RequirementRead,
+            PermissionCodes.GenerationExecute,
+            PermissionCodes.GlossaryRead, PermissionCodes.ProjectRead,
             PermissionCodes.TaskCreate, PermissionCodes.TaskRead, PermissionCodes.TaskUpdate,
             PermissionCodes.KnowledgeRead
         ],

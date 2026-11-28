@@ -130,7 +130,7 @@ public class ConversationMessagesController : BaseApiController
     [HttpPost("{id}/messages")]
     [ResourceScope<Conversation>("id", OnNullProject = NullProjectPolicy.Tenant)]
     [RequirePermission(PermissionCodes.ConversationPost)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> PostConversationMessage(
         string id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -212,7 +212,7 @@ public class ConversationMessagesController : BaseApiController
     [HttpPut("{id}/messages/{messageId}")]
     [ResourceScope<Message>("messageId", Through = nameof(Message.ConversationId), ParentType = typeof(Conversation), ParentRouteKey = "id", OnNullProject = NullProjectPolicy.Tenant)]
     [RequirePermission(PermissionCodes.ConversationPost)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> EditConversationMessage(
         string id,
         string messageId,
@@ -274,7 +274,7 @@ public class ConversationMessagesController : BaseApiController
     [HttpDelete("{id}/messages/{messageId}")]
     [ResourceScope<Message>("messageId", Through = nameof(Message.ConversationId), ParentType = typeof(Conversation), ParentRouteKey = "id", OnNullProject = NullProjectPolicy.Tenant)]
     [RequirePermission(PermissionCodes.ConversationPost)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> DeleteConversationMessage(
         string id,
         string messageId,

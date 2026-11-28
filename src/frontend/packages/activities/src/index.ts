@@ -26,9 +26,6 @@ export { SPECS_ACTIVITY_ID } from './specs';
 // Glossary Activity
 export { GLOSSARY_ACTIVITY_ID } from './glossary';
 
-// Artifact Activity
-export { ArtifactActivity, ARTIFACT_ACTIVITY_ID } from './artifact';
-
 // Search Activity
 export { SEARCH_ACTIVITY_ID } from './search';
 
@@ -40,3 +37,18 @@ export { DashboardActivity, DASHBOARD_ACTIVITY_ID } from './dashboard';
 
 // Settings Activity
 export { SettingsActivity, SETTINGS_ACTIVITY_ID } from './settings';
+
+// Edition extension slots (filled by the Pro edition before mount)
+export { editionSlot, provideEdition, sealEdition } from './edition';
+export type {
+  AiMembersPanelProps,
+  ConversationCandidateModalProps,
+  DetailChatEntityType,
+  DetailChatHandle,
+  DetailChatTarget,
+  EditionAiMember,
+  EditionSlots,
+  LazyEditionComponent,
+  ProjectToolsExtensionProps,
+  SpecChangeReviewProps,
+} from './edition';

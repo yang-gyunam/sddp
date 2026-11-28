@@ -108,7 +108,10 @@ public sealed class LoginCommandHandler : IRequestHandler<LoginCommand, LoginRes
         var refreshToken = _jwtService.GenerateRefreshToken();
         var refreshTokenTtl = TimeSpan.FromDays(_jwtService.RefreshTokenExpirationDays);
 
-        await (_refreshTokenStore.StoreAsync(user.Id, refreshToken, refreshTokenTtl, cancellationToken, resolvedTenantId)).ConfigureAwait(false);
+        // Stamp the password that was just verified, not whatever the account holds when the token
+        // is stored: a change can land in between, and its revocation does not cover this token.
+        await (_refreshTokenStore.StoreAsync(user.Id, refreshToken, refreshTokenTtl, cancellationToken,
+            resolvedTenantId, AuthHelpers.CredentialStamp(user))).ConfigureAwait(false);
 
         user.RecordLogin(attemptedAt);
         await (_unitOfWork.SaveChangesAsync(cancellationToken)).ConfigureAwait(false);
@@ -190,6 +193,20 @@ public sealed class RefreshTokenCommandHandler : IRequestHandler<RefreshTokenCom
         {
             _logger.LogWarning(
                 "Refresh rejected: Account is not eligible - {Username}",
+                user.Username);
+            await (_refreshTokenStore.RemoveAsync(request.RefreshToken, cancellationToken)).ConfigureAwait(false);
+            throw new UnauthorizedException("Invalid refresh token");
+        }
+
+        // Authenticated with a password the account no longer has. A session without a stamp was issued
+        // before stamps existed and cannot show which password it used; it signs in again, as legacy
+        // sessions without a tenant do. The generation alone does not cover it: `sddp user
+        // reset-password` changes the password in the database without revoking any session.
+        if (session.CredentialStamp is not { } stamp
+            || !string.Equals(stamp, AuthHelpers.CredentialStamp(user), StringComparison.Ordinal))
+        {
+            _logger.LogWarning(
+                "Refresh rejected: Session has no stamp of the current password - {Username}",
                 user.Username);
             await (_refreshTokenStore.RemoveAsync(request.RefreshToken, cancellationToken)).ConfigureAwait(false);
             throw new UnauthorizedException("Invalid refresh token");
@@ -293,33 +310,49 @@ public sealed class LogoutCommandHandler : IRequestHandler<LogoutCommand, bool>
 // ============================================================================
 
 /// <summary>
-/// change ()
+/// Changes the caller's own password and ends every other session.
+///
+/// A changed password has to shut out whoever held the old one, so every refresh token issued
+/// before the change is revoked. The session that made the change is kept: when
+/// <see cref="CurrentRefreshToken"/> is the caller's own live session, a replacement token for the
+/// same tenant is issued and returned for the controller to set. Without it the caller signs in again
+/// once the current access token expires.
 /// </summary>
 public sealed record ChangePasswordCommand(
     GlobalUniqueId UserId,
-    ChangePasswordRequest Request) : ICommand<bool>, IAuditableRequest<bool>
+    ChangePasswordRequest Request,
+    string? CurrentRefreshToken = null) : ICommand<ChangePasswordResult>, IAuditableRequest<ChangePasswordResult>
 {
     public AuditLogRequest? AuditLog { get; set; }
-    public AuditLogRequest? GetAuditLogRequest(bool response) => AuditLog;
+    public AuditLogRequest? GetAuditLogRequest(ChangePasswordResult response) => AuditLog;
 }
 
-public sealed class ChangePasswordCommandHandler : IRequestHandler<ChangePasswordCommand, bool>
+/// <summary>The replacement refresh token for the calling session, or null when it had none.</summary>
+public sealed record ChangePasswordResult(string? RefreshToken);
+
+public sealed class ChangePasswordCommandHandler : IRequestHandler<ChangePasswordCommand, ChangePasswordResult>
 {
     private readonly IUnitOfWork _unitOfWork;
     private readonly IPasswordHasher _passwordHasher;
+    private readonly IRefreshTokenStore _refreshTokenStore;
+    private readonly IJwtService _jwtService;
     private readonly ILogger<ChangePasswordCommandHandler> _logger;
 
     public ChangePasswordCommandHandler(
         IUnitOfWork unitOfWork,
         IPasswordHasher passwordHasher,
+        IRefreshTokenStore refreshTokenStore,
+        IJwtService jwtService,
         ILogger<ChangePasswordCommandHandler> logger)
     {
         _unitOfWork = unitOfWork;
         _passwordHasher = passwordHasher;
+        _refreshTokenStore = refreshTokenStore;
+        _jwtService = jwtService;
         _logger = logger;
     }
 
-    public async Task<bool> Handle(ChangePasswordCommand request, CancellationToken cancellationToken)
+    public async Task<ChangePasswordResult> Handle(ChangePasswordCommand request, CancellationToken cancellationToken)
     {
         var userRepo = _unitOfWork.Repository<User>();
         var user = await (userRepo.GetByIdAsync(request.UserId, cancellationToken)).ConfigureAwait(false);
@@ -336,10 +369,34 @@ public sealed class ChangePasswordCommandHandler : IRequestHandler<ChangePasswor
 
         ValidatePasswordStrength(request.Request.NewPassword);
 
+        // Read the calling session before the revocation below invalidates it. Only the caller's own
+        // session is carried over; a cookie that belongs to someone else is ignored.
+        var currentSession = string.IsNullOrWhiteSpace(request.CurrentRefreshToken)
+            ? null
+            : await (_refreshTokenStore.GetSessionAsync(request.CurrentRefreshToken, cancellationToken)).ConfigureAwait(false);
+        if (currentSession is not null && (currentSession.UserId != request.UserId
+            || currentSession.CredentialStamp is not { } stamp
+            || !string.Equals(stamp, AuthHelpers.CredentialStamp(user), StringComparison.Ordinal)))
+        {
+            currentSession = null;
+        }
+
         user.UpdatePassword(_passwordHasher.Hash(request.Request.NewPassword));
         await (_unitOfWork.SaveChangesAsync(cancellationToken)).ConfigureAwait(false);
 
-        _logger.LogInformation("Password changed for user: {Username}", user.Username);
+        // Before the commit, like DeactivateUserCommand: a failed commit leaves sessions revoked and
+        // the old password in place (sign in again), never a new password with old sessions alive.
+        await (_refreshTokenStore.RevokeAllAsync(user.Id, cancellationToken)).ConfigureAwait(false);
+        string? replacement = null;
+        if (currentSession is not null)
+        {
+            replacement = _jwtService.GenerateRefreshToken();
+            await (_refreshTokenStore.StoreAsync(user.Id, replacement,
+                TimeSpan.FromDays(_jwtService.RefreshTokenExpirationDays), cancellationToken,
+                currentSession.TenantId, AuthHelpers.CredentialStamp(user))).ConfigureAwait(false);
+        }
+
+        _logger.LogInformation("Password changed for user: {Username}; other sessions revoked", user.Username);
 
         request.AuditLog = new AuditLogRequest(
             ActorId: request.UserId,
@@ -350,7 +407,7 @@ public sealed class ChangePasswordCommandHandler : IRequestHandler<ChangePasswor
             TenantId: null,
             ProjectId: null);
 
-        return true;
+        return new ChangePasswordResult(replacement);
     }
 
     private static void ValidatePasswordStrength(string password)

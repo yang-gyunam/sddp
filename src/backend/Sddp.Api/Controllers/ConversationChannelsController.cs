@@ -31,7 +31,7 @@ public class ConversationChannelsController : BaseApiController
     [HttpPost("{conversationId}/conclude")]
     [ResourceScope<Conversation>("conversationId", OnNullProject = NullProjectPolicy.Tenant)]
     [RequirePermission(PermissionCodes.ConversationClose)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> ConcludeChannel(
         string conversationId,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -82,7 +82,7 @@ public class ConversationChannelsController : BaseApiController
     [HttpPost("{conversationId}/reopen")]
     [ResourceScope<Conversation>("conversationId", OnNullProject = NullProjectPolicy.Tenant)]
     [RequirePermission(PermissionCodes.ConversationClose)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> ReopenChannel(
         string conversationId,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -122,7 +122,7 @@ public class ConversationChannelsController : BaseApiController
     [HttpPost("{conversationId}/archive")]
     [ResourceScope<Conversation>("conversationId", OnNullProject = NullProjectPolicy.Tenant)]
     [RequirePermission(PermissionCodes.ConversationClose)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> ArchiveChannel(
         string conversationId,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,

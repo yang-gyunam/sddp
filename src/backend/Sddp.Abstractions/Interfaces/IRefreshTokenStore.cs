@@ -8,9 +8,12 @@ namespace Sddp.Abstractions.Interfaces;
 public interface IRefreshTokenStore
 {
     /// <summary>
-    /// Refresh Token
+    /// Stores a refresh token. <paramref name="credentialStamp"/> fingerprints the password the
+    /// session was authenticated with; refresh compares it with the account's current password so
+    /// a login that raced a password change cannot outlive it. Rotation carries it over.
     /// </summary>
-    Task StoreAsync(GlobalUniqueId userId, string refreshToken, TimeSpan ttl, CancellationToken cancellationToken = default, GlobalUniqueId? tenantId = null);
+    Task StoreAsync(GlobalUniqueId userId, string refreshToken, TimeSpan ttl, CancellationToken cancellationToken = default,
+        GlobalUniqueId? tenantId = null, string? credentialStamp = null);
 
     /// <summary>
     /// Refresh Token user ID get
@@ -48,4 +51,5 @@ public interface IRefreshTokenStore
     Task RevokeAllAsync(GlobalUniqueId userId, CancellationToken cancellationToken = default);
 }
 
-public sealed record RefreshTokenSession(GlobalUniqueId UserId, GlobalUniqueId TenantId);
+/// <summary>CredentialStamp is null only for sessions issued before stamps existed; refresh refuses those.</summary>
+public sealed record RefreshTokenSession(GlobalUniqueId UserId, GlobalUniqueId TenantId, string? CredentialStamp = null);

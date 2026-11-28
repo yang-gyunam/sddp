@@ -4,6 +4,7 @@ using Sddp.Abstractions.Interfaces;
 using Sddp.Abstractions.ValueObjects;
 using Sddp.Application.Utilities;
 using Sddp.Domain.Entities;
+using System.Text.Json.Serialization;
 
 namespace Sddp.Application.Features.Specs;
 
@@ -132,7 +133,10 @@ internal static class SpecMapping
             ValidFrom: spec.ValidFrom.ToDateTimeOffset(),
             ValidTo: spec.ValidTo?.ToDateTimeOffset(),
             CreatedAt: spec.CreatedAt.ToDateTimeOffset(),
-            UpdatedAt: spec.UpdatedAt.ToDateTimeOffset());
+            UpdatedAt: spec.UpdatedAt.ToDateTimeOffset(),
+            AcceptanceConditions: SpecAcceptanceConditions.Read(spec.AcceptanceConditionsJson),
+            LastReviewRejection: spec.LastReviewRejectionJson is { } rejection
+                ? System.Text.Json.JsonSerializer.Deserialize<SpecReviewRejectionDto>(rejection) : null);
     }
 
     internal static SignOffDto MapToSignOffDto(SignOff signOff, UserRefDto stakeholder)
@@ -171,6 +175,7 @@ internal static class SpecMapping
             ["OutOfScope"] = spec.OutOfScope,
             ["Definitions"] = spec.Definitions,
             ["AcceptanceCriteria"] = spec.AcceptanceCriteria,
+            ["AcceptanceConditions"] = spec.AcceptanceConditionsJson,
             ["Owners"] = spec.Owners.ToNullableCsv(),
             ["ReviewTrigger"] = spec.ReviewTrigger,
             ["RequirementId"] = spec.RequirementId?.ToString(),
@@ -178,12 +183,12 @@ internal static class SpecMapping
         };
     }
 
-    internal static List<object> BuildSpecChanges(
+    internal static List<SpecFieldChange> BuildSpecChanges(
         Dictionary<string, string?> before,
         Spec spec)
     {
         var after = CaptureSpecSnapshot(spec);
-        var changes = new List<object>();
+        var changes = new List<SpecFieldChange>();
 
         foreach (var entry in before)
         {
@@ -191,15 +196,13 @@ internal static class SpecMapping
             var afterValue = after[entry.Key] ?? string.Empty;
             if (!string.Equals(beforeValue, afterValue, StringComparison.Ordinal))
             {
-                changes.Add(new
-                {
-                    field = entry.Key,
-                    oldValue = entry.Value,
-                    newValue = after[entry.Key]
-                });
+                changes.Add(new(entry.Key, entry.Value, after[entry.Key]));
             }
         }
 
         return changes;
     }
+
+    internal sealed record SpecFieldChange([property: JsonPropertyName("field")] string Field,
+        [property: JsonPropertyName("oldValue")] string? OldValue, [property: JsonPropertyName("newValue")] string? NewValue);
 }

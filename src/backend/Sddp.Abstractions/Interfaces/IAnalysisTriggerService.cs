@@ -1,3 +1,5 @@
+using Sddp.Abstractions.DTOs;
+
 namespace Sddp.Abstractions.Interfaces;
 
 /// <summary>
@@ -27,4 +29,8 @@ public interface IAnalysisTriggerService
         string targetType,
         string? inputText = null,
         CancellationToken cancellationToken = default);
+
+    Task<Guid?> TriggerSpecConflictAsync(Guid tenantId, Guid projectId, Guid specId, SpecConflictTrigger trigger,
+        CancellationToken cancellationToken = default)
+        => TriggerAsync(tenantId, projectId, "Conflict", specId, "spec", cancellationToken: cancellationToken);
 }

@@ -17,7 +17,7 @@ public static class AuthorizationSeedIds
             [RoleType.Developer] = "00000000-0000-0000-0002-000000000004",
             [RoleType.Reviewer] = "00000000-0000-0000-0002-000000000005",
             [RoleType.QATester] = "00000000-0000-0000-0002-000000000006",
-
+            [RoleType.AIAgent] = "00000000-0000-0000-0002-000000000007"
         };
 
     private static readonly IReadOnlyDictionary<string, string> PermissionIdValues =

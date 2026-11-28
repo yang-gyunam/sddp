@@ -49,7 +49,7 @@ public sealed class DiagramsController(ISender sender, DiagramProjection project
     [HttpPost]
     [ResourceScope<Project>("projectId")]
     [RequirePermission(PermissionCodes.DiagramCreate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     [ProducesResponseType(typeof(ApiResponse<DiagramDto>), StatusCodes.Status201Created)]
     public async Task<IActionResult> Create(Guid projectId, [FromBody] CreateDiagramDto dto, CancellationToken ct)
     {
@@ -62,7 +62,7 @@ public sealed class DiagramsController(ISender sender, DiagramProjection project
     [HttpPut("{diagramId:guid}")]
     [ResourceScope<Project>("projectId")]
     [RequirePermission(PermissionCodes.DiagramUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     [ProducesResponseType(typeof(ApiResponse<DiagramDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Update(Guid projectId, Guid diagramId, [FromBody] UpdateDiagramDto dto, CancellationToken ct)
@@ -111,7 +111,7 @@ public sealed class DiagramsController(ISender sender, DiagramProjection project
 
     /// <summary>Validate YAML text or original file bytes without saving a revision.</summary>
     [HttpPost("yaml/decode")]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     [ResourceScope<Project>("projectId")]
     [RequirePermission(PermissionCodes.DiagramRead)]
     [ProducesResponseType(typeof(ApiResponse<DiagramModelDto>), StatusCodes.Status200OK)]
@@ -144,7 +144,7 @@ public sealed class DiagramsController(ISender sender, DiagramProjection project
 
     /// <summary>Encode a common model using the canonical YAML codec without saving.</summary>
     [HttpPost("yaml/encode")]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     [ResourceScope<Project>("projectId")]
     [RequirePermission(PermissionCodes.DiagramRead)]
     [ProducesResponseType(typeof(ApiResponse<DiagramYamlDto>), StatusCodes.Status200OK)]
@@ -158,7 +158,7 @@ public sealed class DiagramsController(ISender sender, DiagramProjection project
 
     /// <summary>Preview selected current entities and relationships without saving a revision.</summary>
     [HttpPost("projection")]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     [ResourceScope<Project>("projectId")]
     [RequirePermission(PermissionCodes.DiagramRead)]
     [ProducesResponseType(typeof(ApiResponse<DiagramModelDto>), StatusCodes.Status200OK)]

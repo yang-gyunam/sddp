@@ -50,7 +50,7 @@ SDDP는 이 문제에 대한 하나의 답입니다.
 
 Drew Breunig는 [The Spec-Driven Development Triangle](https://www.dbreunig.com/2026/03/04/the-spec-driven-development-triangle.html)에서 Spec, Test, Code가 순환 피드백 루프를 이루어야 한다고 주장했습니다. 구현이 명세를 개선하고, 명세가 테스트를 개선하며, 테스트가 코드를 개선하는 삼각형.
 
-SDDP는 이 장기적인 설계에 한 꼭짓점을 더합니다. **Conversation**. 아래 그림은 지향하는 피드백 흐름이며, 무료판에 자동 코드 생성이나 규칙 분석이 구현되어 있다는 뜻은 아닙니다.
+SDDP는 이 장기적인 설계에 한 꼭짓점을 더합니다. **Conversation**. 아래 그림은 지향하는 피드백 흐름이며, Free 에디션에 자동 코드 생성이나 규칙 분석이 구현되어 있다는 뜻은 아닙니다.
 
 ```
     Conversation
@@ -68,7 +68,7 @@ SDDP는 이 장기적인 설계에 한 꼭짓점을 더합니다. **Conversation
 
 ![SDDP 사각형: Conversation → Requirement → Spec → Code](assets/intro/05-sddp-square.gif)
 
-## 무료판에서 제공하는 범위
+## Free 에디션에서 제공하는 범위
 
 공개 앱은 논의, 요구사항, 스펙, 관계와 산출물 상태를 기록합니다. 승인과 잠금은 명시적인 작업 단계입니다. 산출물의 내용 해시 검증은 파일 일관성 확인이며, 코드가 스펙의 의미를 충족한다는 증명은 아닙니다. 유지관리 작업은 배포 설정과 권한에도 영향을 받습니다.
 

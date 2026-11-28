@@ -52,7 +52,7 @@ public class TaskCategoriesController : BaseApiController
     [HttpPost]
     [ResourceScopeExempt("Creation endpoint for a personal resource that carries no project; the new category is bound to the caller's own user id, so there is no project scope to assert.")]
     [RequirePermission(PermissionCodes.TaskUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> CreateCategory(
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
         [FromBody] CreateTaskCategoryDto dto,
@@ -80,7 +80,7 @@ public class TaskCategoriesController : BaseApiController
     [HttpPut("{id}")]
     [ResourceScopeExempt("TaskCategory carries no project, so project scope cannot apply; the handler rejects any category whose UserId is not the caller's, which is the ownership check that stands in for it.")]
     [RequirePermission(PermissionCodes.TaskUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> UpdateCategory(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -109,7 +109,7 @@ public class TaskCategoriesController : BaseApiController
     [HttpDelete("{id}")]
     [ResourceScopeExempt("TaskCategory carries no project, so project scope cannot apply; the handler refuses to delete a category whose UserId is not the caller's, which is the ownership check that stands in for it.")]
     [RequirePermission(PermissionCodes.TaskUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> DeleteCategory(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -137,7 +137,7 @@ public class TaskCategoriesController : BaseApiController
     [HttpPut("reorder")]
     [ResourceScopeExempt("Reorder takes its ids in the request body, not the route; TaskCategory carries no project and the handler silently skips any category the caller does not own.")]
     [RequirePermission(PermissionCodes.TaskUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> ReorderCategories(
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
         [FromBody] ReorderTaskCategoriesDto dto,

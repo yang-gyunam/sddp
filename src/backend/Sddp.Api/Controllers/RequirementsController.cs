@@ -228,7 +228,7 @@ public class RequirementsController : BaseApiController
     [HttpPost]
     [ResourceScopeExempt("Creation endpoint: the requirement does not exist yet, so there is no owning project to resolve from.")]
     [RequirePermission(PermissionCodes.RequirementCreate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> CreateRequirement(
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
         [FromHeader(Name = "X-Project-Id")] string? projectIdHeader,
@@ -266,7 +266,7 @@ public class RequirementsController : BaseApiController
     [HttpPut("{id}")]
     [ResourceScope<Requirement>("id")]
     [RequirePermission(PermissionCodes.RequirementUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> UpdateRequirement(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -307,7 +307,7 @@ public class RequirementsController : BaseApiController
     [HttpPatch("{id}/status")]
     [ResourceScope<Requirement>("id")]
     [RequirePermission(PermissionCodes.RequirementUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> TransitionStatus(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -349,7 +349,7 @@ public class RequirementsController : BaseApiController
     [HttpDelete("{id}")]
     [ResourceScope<Requirement>("id")]
     [RequirePermission(PermissionCodes.RequirementDelete)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> DeleteRequirement(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -383,7 +383,7 @@ public class RequirementsController : BaseApiController
     [HttpPost("{id}/link-conversation")]
     [ResourceScope<Requirement>("id")]
     [RequirePermission(PermissionCodes.RequirementUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> LinkConversation(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -429,7 +429,7 @@ public class RequirementsController : BaseApiController
     [HttpDelete("{id}/link-conversation")]
     [ResourceScope<Requirement>("id")]
     [RequirePermission(PermissionCodes.RequirementUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> UnlinkConversation(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,

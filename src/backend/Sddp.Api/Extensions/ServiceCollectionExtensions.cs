@@ -11,42 +11,47 @@ using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Quartz;
 using Sddp.Abstractions.Interfaces;
-using Sddp.Abstractions.Interfaces.Snapshots;
 using Sddp.Api.Constants;
 using Sddp.Api.Services;
 using StackExchange.Redis;
+using Sddp.Application.Services;
 using Sddp.Application.Telemetry;
-using Sddp.Domain.Events;
+using Sddp.Abstractions.Interfaces.Snapshots;
 using Sddp.Infrastructure.Jobs.Quartz;
 using Sddp.Infrastructure.Jobs;
 using Sddp.Infrastructure.Persistence;
-using Sddp.Infrastructure.Persistence.Contexts;
 using Sddp.Infrastructure.Persistence.Interceptors;
-using Sddp.Application.Services;
 using Sddp.Infrastructure.Persistence.Outbox;
+using Sddp.Domain.Events;
 using Sddp.Infrastructure.Persistence.Projections;
 using Sddp.Infrastructure.Persistence.Repositories;
 using Sddp.Infrastructure.Services;
 using Sddp.Infrastructure.Speech;
 using System.Security.Claims;
 using Sddp.Abstractions.ValueObjects;
+using Sddp.Infrastructure.Persistence.Contexts;
 
 namespace Sddp.Api.Extensions;
 
 /// <summary>
-/// Service registration extension methods for the public runtime.
+/// Service registration extension methods
 /// </summary>
-public static class ServiceCollectionExtensions
+public static partial class ServiceCollectionExtensions
 {
+    /// <summary>
+    /// Registers infrastructure services
+    /// </summary>
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
         IConfiguration configuration)
     {
+        // Interceptors
         services.AddScoped<AuditableEntityInterceptor>();
         services.AddScoped<SoftDeleteInterceptor>();
         services.AddScoped<VersioningInterceptor>();
         services.AddScoped<DomainEventOutboxInterceptor>();
 
+        // DbContext (EF Core - Command Side)
         services.AddDbContext<SddpDbContext>((sp, options) =>
         {
             var connectionString = configuration.GetConnectionString("DefaultConnection");
@@ -56,6 +61,7 @@ public static class ServiceCollectionExtensions
                 npgsqlOptions.EnableRetryOnFailure(3);
             });
 
+            // Add interceptors
             options.AddInterceptors(
                 sp.GetRequiredService<AuditableEntityInterceptor>(),
                 sp.GetRequiredService<SoftDeleteInterceptor>(),
@@ -63,16 +69,21 @@ public static class ServiceCollectionExtensions
                 sp.GetRequiredService<DomainEventOutboxInterceptor>());
         });
 
-        services.AddScoped<IDbConnection>(_ =>
+        // Dapper (Query Side) - IDbConnection
+        services.AddScoped<IDbConnection>(sp =>
         {
             var connectionString = configuration.GetConnectionString("DefaultConnection");
             return new NpgsqlConnection(connectionString);
         });
 
+        // Unit of Work
         services.AddScoped<IUnitOfWork, UnitOfWork>();
+
+        // Repositories
         services.AddScoped(typeof(IRepository<>), typeof(RepositoryBase<>));
         services.AddScoped(typeof(IReadRepository<>), typeof(DapperRepository<>));
 
+        // Git Artifact Repository
         services.Configure<GitRepositoryOptions>(configuration.GetSection("Git"));
         services.AddSingleton(sp => new GitEditionPolicy(
             sp.GetRequiredService<Sddp.Api.Configuration.DistributionInfo>().Edition != "free"));
@@ -95,7 +106,10 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IArtifactDescriptorSerializer, YamlArtifactDescriptorSerializer>();
         services.AddScoped<IArtifactDescriptorStore, FileArtifactDescriptorStore>();
 
+        // Outbox
         services.AddScoped<IOutboxProcessor, OutboxProcessor>();
+        // One lease registry per process: each poll's processor scope must see the rows earlier polls deferred.
+        services.AddSingleton(sp => new OutboxDeferrals(sp.GetService<TimeProvider>() ?? TimeProvider.System));
         services.AddScoped<ProjectionOutboxMessageHandler>();
         services.AddScoped<TimelineOutboxMessageHandler>();
         services.AddScoped<ConversationOutboxMessageHandler>();
@@ -110,14 +124,20 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IOutboxEnqueuer, OutboxEnqueuer>();
         services.AddHostedService<OutboxBackgroundService>();
 
+        // Snapshots
         services.AddScoped<IProjectSnapshotService, ProjectSnapshotService>();
+        services.AddScoped<IConversationMessageStats, ConversationMessageStats>();
 
+        // Projections
         services.AddScoped<IProjectionDispatcher, ProjectionDispatcher>();
         services.AddScoped<IProjectionHandler<SpecStatusChangedEvent>, SpecStatusChangedProjectionHandler>();
 
         return services;
     }
 
+    /// <summary>
+    /// Registers JWT authentication services
+    /// </summary>
     public static IServiceCollection AddJwtAuthentication(
         this IServiceCollection services,
         IConfiguration configuration)
@@ -136,18 +156,28 @@ public static class ServiceCollectionExtensions
         {
             options.TokenValidationParameters = new TokenValidationParameters
             {
+                // Require issuer validation
                 ValidateIssuer = true,
                 ValidIssuer = issuer,
+
+                // Require audience validation
                 ValidateAudience = true,
                 ValidAudience = audience,
+
+                // Require lifetime validation
                 ValidateLifetime = true,
+
+                // Require signing-key validation
                 ValidateIssuerSigningKey = true,
                 IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret)),
+
+                // Remove clock skew for stricter validation
                 ClockSkew = TimeSpan.Zero
             };
 
             options.Events = new JwtBearerEvents
             {
+                // SignalR: extract the token from an HttpOnly cookie on hub routes
                 OnMessageReceived = context =>
                 {
                     var path = context.HttpContext.Request.Path;
@@ -196,9 +226,15 @@ public static class ServiceCollectionExtensions
             };
         });
 
+        // Authorization policies are registered in AddAuthorizationPolicies()
+        // services.AddAuthorization(); -- removed and replaced by AddAuthorizationPolicies()
+
         return services;
     }
 
+    /// <summary>
+    /// Registers the CORS policy
+    /// </summary>
     public static IServiceCollection AddCorsPolicy(
         this IServiceCollection services,
         IConfiguration configuration)
@@ -210,6 +246,7 @@ public static class ServiceCollectionExtensions
 
         services.AddCors(options =>
         {
+            // Allowed header/method whitelist (avoids the insecure AllowAny* anti-pattern)
             var allowedHeaders = new[]
             {
                 "Content-Type",
@@ -221,6 +258,7 @@ public static class ServiceCollectionExtensions
                 // Knowledge mutations carry the expected revision for optimistic concurrency.
                 // Omitting it here passes preflight but makes the browser drop the PUT itself.
                 "If-Match",
+                // SignalR negotiate preflight uses these non-simple headers
                 "X-Requested-With",
                 "X-SignalR-User-Agent"
             };
@@ -279,12 +317,18 @@ public static class ServiceCollectionExtensions
                string.Equals(host, "::1", StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// Registers Swagger/OpenAPI services
+    /// JWT authentication must be configured separately in the Swagger UI client
+    /// (for example, via SwaggerUIOptions.ConfigObject.AdditionalItems)
+    /// </summary>
     public static IServiceCollection AddSwaggerDocumentation(this IServiceCollection services)
     {
         services.AddEndpointsApiExplorer();
         services.AddOpenApi(options =>
         {
-            options.AddDocumentTransformer((document, _, _) =>
+            // Add API metadata
+            options.AddDocumentTransformer((document, context, cancellationToken) =>
             {
                 document.Info.Title = "SDDP API";
                 document.Info.Version = "v1";
@@ -299,6 +343,9 @@ public static class ServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>
+    /// Registers the refresh-token store (Redis-first)
+    /// </summary>
     public static IServiceCollection AddTokenStorage(
         this IServiceCollection services,
         IConfiguration configuration)
@@ -322,11 +369,16 @@ public static class ServiceCollectionExtensions
 
         services.AddScoped<IRefreshTokenStore, RedisRefreshTokenStore>();
 
+
         return services;
     }
 
+    /// <summary>
+    /// Registers Quartz.NET background jobs (RAMJobStore)
+    /// </summary>
     public static IServiceCollection AddQuartzServices(this IServiceCollection services)
     {
+        // SLA monitoring remains available independently of AI module registration.
         services.AddScoped<ApprovalSlaMonitorJob>();
         services.AddQuartz(q =>
         {
@@ -335,9 +387,10 @@ public static class ServiceCollectionExtensions
 
             q.UseDefaultThreadPool(tp =>
             {
-                tp.MaxConcurrency = 2;
+                tp.MaxConcurrency = 2; // Limit concurrent AI jobs (previous WorkerCount=2)
             });
 
+            // Recurring: Approval SLA monitor (every 15 minutes)
             var slaJobKey = new JobKey("approval-sla-monitor");
             q.AddJob<ApprovalSlaMonitorQuartzJob>(opts => opts.WithIdentity(slaJobKey).StoreDurably());
             q.AddTrigger(opts => opts
@@ -345,6 +398,7 @@ public static class ServiceCollectionExtensions
                 .WithIdentity("approval-sla-monitor-trigger")
                 .WithCronSchedule("0 */15 * * * ?"));
 
+            // Register RetryJobListener
             q.AddJobListener<RetryJobListener>();
         });
 
@@ -353,11 +407,15 @@ public static class ServiceCollectionExtensions
             options.WaitForJobsToComplete = true;
         });
 
+        // IJobScheduler abstraction
         services.AddSingleton<IJobScheduler, QuartzJobScheduler>();
 
         return services;
     }
 
+    /// <summary>
+    /// Registers speech-to-text services (Whisper client)
+    /// </summary>
     public static IServiceCollection AddSpeechServices(
         this IServiceCollection services,
         IConfiguration configuration)
@@ -378,9 +436,11 @@ public static class ServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>
+    /// Registers OpenTelemetry traces and metrics (OTLP exporter -> Aspire Dashboard)
+    /// </summary>
     public static IServiceCollection AddOpenTelemetryObservability(
-        this IServiceCollection services,
-        IConfiguration configuration)
+        this IServiceCollection services, IConfiguration configuration)
     {
         var otlpEndpoint = configuration["OpenTelemetry:Endpoint"] ?? "http://localhost:4317";
 
@@ -390,20 +450,34 @@ public static class ServiceCollectionExtensions
         services.AddOpenTelemetry()
             .ConfigureResource(resource => resource
                 .AddService("sddp-api"))
-            .WithTracing(tracing => tracing
-                .AddAspNetCoreInstrumentation()
-                .AddHttpClientInstrumentation()
-                .AddEntityFrameworkCoreInstrumentation()
-                .AddProcessor(new OperationalTraceProcessor())
-                .AddSource(MediatRActivitySource.Source.Name)
-                .AddOtlpExporter(opts => opts.Endpoint = new Uri(otlpEndpoint)))
-            .WithMetrics(metrics => metrics
-                .AddMeter(PrivacyMetrics.Name)
-                .AddAspNetCoreInstrumentation()
-                .AddHttpClientInstrumentation()
-                .AddRuntimeInstrumentation()
-                .AddOtlpExporter(opts => opts.Endpoint = new Uri(otlpEndpoint)));
+            .WithTracing(tracing =>
+            {
+                tracing
+                    .AddAspNetCoreInstrumentation()
+                    .AddHttpClientInstrumentation()
+                    .AddEntityFrameworkCoreInstrumentation()
+                    .AddProcessor(new OperationalTraceProcessor())
+                    .AddSource(MediatRActivitySource.Source.Name);
+                // Edition sources and processors go before the exporter so they see every span.
+                ConfigureEditionTracing(tracing);
+                tracing.AddOtlpExporter(opts => opts.Endpoint = new Uri(otlpEndpoint));
+            })
+            .WithMetrics(metrics =>
+            {
+                metrics.AddMeter(PrivacyMetrics.Name);
+                ConfigureEditionMetrics(metrics);
+                metrics
+                    .AddAspNetCoreInstrumentation()
+                    .AddHttpClientInstrumentation()
+                    .AddRuntimeInstrumentation()
+                    .AddOtlpExporter(opts => opts.Endpoint = new Uri(otlpEndpoint));
+            });
 
         return services;
     }
+
+    // Edition extension points; the Pro build implements them under the Pro root. Without an
+    // implementation the compiler drops the calls, so the Free edition ships this file unchanged.
+    static partial void ConfigureEditionTracing(OpenTelemetry.Trace.TracerProviderBuilder tracing);
+    static partial void ConfigureEditionMetrics(OpenTelemetry.Metrics.MeterProviderBuilder metrics);
 }

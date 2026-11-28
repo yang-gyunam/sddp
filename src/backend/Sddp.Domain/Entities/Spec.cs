@@ -1,5 +1,6 @@
 using Sddp.Abstractions.Base;
 using Sddp.Abstractions.Enums;
+using Sddp.Abstractions.DTOs;
 using Sddp.Abstractions.ValueObjects;
 using Sddp.Domain.Events;
 using Result = Sddp.Abstractions.Base.Result;
@@ -66,6 +67,10 @@ public class Spec : VersionedEntityBase
     /// Acceptance criteria (completion verification conditions, Markdown)
     /// </summary>
     public string? AcceptanceCriteria { get; private set; }
+
+    public string? AcceptanceConditionsJson { get; private set; }
+
+    public string? LastReviewRejectionJson { get; private set; }
 
     /// <summary>
     /// Owner list
@@ -140,7 +145,8 @@ public class Spec : VersionedEntityBase
         string? owners = null,
         string? reviewTrigger = null,
         GlobalUniqueId? requirementId = null,
-        GlobalUniqueId? bornFromConversationId = null)
+        GlobalUniqueId? bornFromConversationId = null,
+        IReadOnlyList<SpecAcceptanceConditionDto>? acceptanceConditions = null)
     {
         TenantId = tenantId;
         ProjectId = projectId;
@@ -153,6 +159,7 @@ public class Spec : VersionedEntityBase
         OutOfScope = outOfScope;
         Definitions = definitions;
         AcceptanceCriteria = acceptanceCriteria;
+        AcceptanceConditionsJson = SpecAcceptanceConditions.Write(acceptanceCriteria, acceptanceConditions ?? []);
         Owners = SpecOwners.FromCsv(owners);
         ReviewTrigger = reviewTrigger;
         RequirementId = requirementId;
@@ -173,13 +180,17 @@ public class Spec : VersionedEntityBase
         string? definitions,
         string? acceptanceCriteria,
         string? owners,
-        string? reviewTrigger)
+        string? reviewTrigger,
+        IReadOnlyList<SpecAcceptanceConditionDto>? acceptanceConditions = null)
     {
         if (!Status.IsEditable())
         {
             return DomainError.InvalidStatus("update spec", Status.ToString());
         }
 
+        var conditionsJson = SpecAcceptanceConditions.Write(acceptanceCriteria,
+            acceptanceConditions ?? SpecAcceptanceConditions.Read(AcceptanceConditionsJson));
+        AcceptanceConditionsJson = conditionsJson;
         Title = title;
         Description = description;
         Decision = decision;
@@ -221,6 +232,7 @@ public class Spec : VersionedEntityBase
         }
 
         Status = newStatus;
+        if (newStatus == SpecStatus.Draft) LastReviewRejectionJson = null;
 
         if (newStatus == SpecStatus.Locked)
         {
@@ -272,9 +284,14 @@ public class Spec : VersionedEntityBase
     /// <summary>
     /// Rejects the spec (InReview -> Draft)
     /// </summary>
-    public Result Reject()
+    public Result Reject(string? reason = null, string? category = null)
     {
-        return TransitionTo(SpecStatus.Draft);
+        var reviewVersion = Version.ToString();
+        var result = TransitionTo(SpecStatus.Draft);
+        if (result.IsSuccess)
+            LastReviewRejectionJson = System.Text.Json.JsonSerializer.Serialize(
+                new SpecReviewRejectionDto(reviewVersion, category, reason, DateTimeOffset.UtcNow));
+        return result;
     }
 
     /// <summary>
@@ -390,7 +407,8 @@ public class Spec : VersionedEntityBase
             Owners.ToCsv(),
             ReviewTrigger,
             RequirementId,
-            BornFromConversationId)
+            BornFromConversationId,
+            SpecAcceptanceConditions.Read(AcceptanceConditionsJson))
         {
             SupersedesSpecId = Id
         };

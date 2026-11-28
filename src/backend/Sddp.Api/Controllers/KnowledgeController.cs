@@ -95,7 +95,7 @@ public sealed class KnowledgeController : BaseApiController
     [HttpPost("pages")]
     [ResourceScope<Project>("projectId")]
     [RequirePermission(PermissionCodes.KnowledgeCreate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> CreatePage(
         Guid projectId,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -142,7 +142,7 @@ public sealed class KnowledgeController : BaseApiController
     [HttpPut("pages/{pageId}")]
     [ResourceScope<Project>("projectId")]
     [RequirePermission(PermissionCodes.KnowledgeUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> UpdatePage(
         Guid projectId,
         Guid pageId,
@@ -171,7 +171,7 @@ public sealed class KnowledgeController : BaseApiController
     [HttpPost("pages/{pageId}/move")]
     [ResourceScope<Project>("projectId")]
     [RequirePermission(PermissionCodes.KnowledgeUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> MovePage(
         Guid projectId,
         Guid pageId,
@@ -200,7 +200,7 @@ public sealed class KnowledgeController : BaseApiController
     [HttpPost("pages/{pageId}/publish")]
     [ResourceScope<Project>("projectId")]
     [RequirePermission(PermissionCodes.KnowledgePublish)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> PublishPage(
         Guid projectId,
         Guid pageId,
@@ -227,7 +227,7 @@ public sealed class KnowledgeController : BaseApiController
     [HttpPost("pages/{pageId}/archive")]
     [ResourceScope<Project>("projectId")]
     [RequirePermission(PermissionCodes.KnowledgeArchive)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> ArchivePage(
         Guid projectId,
         Guid pageId,
@@ -256,7 +256,7 @@ public sealed class KnowledgeController : BaseApiController
     [HttpPost("pages/{pageId}/restore")]
     [ResourceScope<Project>("projectId")]
     [RequirePermission(PermissionCodes.KnowledgeArchive)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> RestorePage(
         Guid projectId,
         Guid pageId,
@@ -347,7 +347,7 @@ public sealed class KnowledgeController : BaseApiController
     [HttpPost("pages/{pageId}/versions/{revision:int}/restore")]
     [ResourceScope<Project>("projectId")]
     [RequirePermission(PermissionCodes.KnowledgeUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> RestoreVersion(
         Guid projectId,
         Guid pageId,

@@ -15,21 +15,29 @@ public class OutboxProcessor : IOutboxProcessor
     private readonly SddpDbContext _context;
     private readonly ILogger<OutboxProcessor> _logger;
     private readonly IOutboxMessageHandler _messageHandler;
+    private readonly OutboxDeferrals _deferrals;
 
+    /// <param name="deferrals">
+    /// The process-wide lease registry. Hosts register it as a singleton; without it each processor
+    /// keeps its own, which only covers that one instance.
+    /// </param>
     public OutboxProcessor(
         SddpDbContext context,
         ILogger<OutboxProcessor> logger,
-        IOutboxMessageHandler messageHandler)
+        IOutboxMessageHandler messageHandler,
+        OutboxDeferrals? deferrals = null)
     {
         _context = context;
         _logger = logger;
         _messageHandler = messageHandler;
+        _deferrals = deferrals ?? new OutboxDeferrals(TimeProvider.System);
     }
 
     public async Task ProcessPendingMessagesAsync(CancellationToken cancellationToken = default)
     {
+        var deferred = _deferrals.Active();
         var messages = await (_context.OutboxMessages
-            .Where(m => m.ProcessedAt == null && m.IsActive && m.RetryCount == 0)
+            .Where(m => m.ProcessedAt == null && m.IsActive && m.RetryCount == 0 && !deferred.Contains(m.Id))
             .OrderBy(m => m.CreatedAt)
             .Take(100)
             .ToListAsync(cancellationToken)).ConfigureAwait(false);
@@ -43,9 +51,11 @@ public class OutboxProcessor : IOutboxProcessor
     public async Task RetryFailedMessagesAsync(CancellationToken cancellationToken = default)
     {
         var retryBefore = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow.AddMinutes(-1));
+        var deferred = _deferrals.Active();
         var messages = await (_context.OutboxMessages
             .Where(m => m.ProcessedAt == null
                 && m.IsActive
+                && !deferred.Contains(m.Id)
                 && m.RetryCount > 0
                 && m.RetryCount < OutboxMessage.MaxRetryCount
                 && m.UpdatedAt <= retryBefore)
@@ -65,10 +75,13 @@ public class OutboxProcessor : IOutboxProcessor
         {
             await (_messageHandler.HandleAsync(message, cancellationToken)).ConfigureAwait(false);
             message.MarkAsProcessed();
+            _deferrals.Release(message.Id);
         }
         catch (OutboxDeferredException)
         {
-            // The durable event remains pending until its background consumer acknowledges it.
+            // The durable event remains pending until its background consumer acknowledges it. The
+            // lease keeps it out of the next batches so it does not hold a slot on every poll.
+            _deferrals.Defer(message.Id);
             return;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

@@ -16,8 +16,10 @@ public sealed record CreateSpecCommand(
     GlobalUniqueId TenantId,
     GlobalUniqueId ProjectId,
     GlobalUniqueId UserId,
-    CreateSpecDto Dto) : ICommand<SpecDetailDto?>, IAuditableRequest<SpecDetailDto?>
+    CreateSpecDto Dto) : ICommand<SpecDetailDto?>, IAuditableRequest<SpecDetailDto?>, IReindexesSpecs<SpecDetailDto?>
 {
+    public IReadOnlyList<Guid> GetReindexedSpecIds(SpecDetailDto? response) => response is null ? [] : [Guid.Parse(response.Id)];
+
     public AuditLogRequest? AuditLog { get; set; }
 
     public AuditLogRequest? GetAuditLogRequest(SpecDetailDto? response) => AuditLog;
@@ -26,16 +28,13 @@ public sealed record CreateSpecCommand(
 public sealed class CreateSpecCommandHandler : IRequestHandler<CreateSpecCommand, SpecDetailDto?>
 {
     private readonly IUnitOfWork _unitOfWork;
-    private readonly IEmbeddingTriggerService _embeddingTrigger;
     private readonly IAnalysisTriggerService _analysisTrigger;
 
     public CreateSpecCommandHandler(
         IUnitOfWork unitOfWork,
-        IEmbeddingTriggerService embeddingTrigger,
         IAnalysisTriggerService analysisTrigger)
     {
         _unitOfWork = unitOfWork;
-        _embeddingTrigger = embeddingTrigger;
         _analysisTrigger = analysisTrigger;
     }
 
@@ -106,12 +105,16 @@ public sealed class CreateSpecCommandHandler : IRequestHandler<CreateSpecCommand
             request.Dto.Owners,
             request.Dto.ReviewTrigger,
             requirementId,
-            bornFromConversationId);
+            bornFromConversationId,
+            request.Dto.AcceptanceConditions);
 
         spec.SetCreatedBy(request.UserId);
 
         await (specRepo.AddAsync(spec, cancellationToken)).ConfigureAwait(false);
         await (_unitOfWork.SaveChangesAsync(cancellationToken)).ConfigureAwait(false);
+
+        var analysisReportId = await _analysisTrigger.TriggerSpecConflictAsync(request.TenantId, request.ProjectId, spec.Id,
+            new("spec-created", spec.CreatedAt.ToDateTimeOffset(), []), cancellationToken).ConfigureAwait(false);
 
         request.AuditLog = new AuditLogRequest(
             request.UserId,
@@ -122,16 +125,11 @@ public sealed class CreateSpecCommandHandler : IRequestHandler<CreateSpecCommand
             {
                 spec.Code,
                 spec.Title,
-                Status = spec.Status.ToString()
+                Status = spec.Status.ToString(),
+                analysisReportId
             },
             request.TenantId,
             request.ProjectId);
-
-        _embeddingTrigger.TriggerSpecEmbedding(request.TenantId, request.ProjectId, spec.Id);
-
-        await (_analysisTrigger.TriggerAsync(
-            request.TenantId, request.ProjectId, "Conflict",
-            spec.Id, "spec", cancellationToken: cancellationToken)).ConfigureAwait(false);
 
         return await (SpecMapping.MapToDetailDtoAsync(spec, _unitOfWork, cancellationToken)).ConfigureAwait(false);
     }
@@ -145,8 +143,10 @@ public sealed record UpdateSpecCommand(
     GlobalUniqueId ProjectId,
     GlobalUniqueId SpecId,
     GlobalUniqueId UserId,
-    UpdateSpecDto Dto) : ICommand<SpecDetailDto?>, IAuditableRequest<SpecDetailDto?>
+    UpdateSpecDto Dto) : ICommand<SpecDetailDto?>, IAuditableRequest<SpecDetailDto?>, IReindexesSpecs<SpecDetailDto?>
 {
+    public IReadOnlyList<Guid> GetReindexedSpecIds(SpecDetailDto? response) => response is null ? [] : [SpecId.ToGuid()];
+
     public AuditLogRequest? AuditLog { get; set; }
 
     public AuditLogRequest? GetAuditLogRequest(SpecDetailDto? response) => AuditLog;
@@ -155,16 +155,13 @@ public sealed record UpdateSpecCommand(
 public sealed class UpdateSpecCommandHandler : IRequestHandler<UpdateSpecCommand, SpecDetailDto?>
 {
     private readonly IUnitOfWork _unitOfWork;
-    private readonly IEmbeddingTriggerService _embeddingTrigger;
     private readonly IAnalysisTriggerService _analysisTrigger;
 
     public UpdateSpecCommandHandler(
         IUnitOfWork unitOfWork,
-        IEmbeddingTriggerService embeddingTrigger,
         IAnalysisTriggerService analysisTrigger)
     {
         _unitOfWork = unitOfWork;
-        _embeddingTrigger = embeddingTrigger;
         _analysisTrigger = analysisTrigger;
     }
 
@@ -186,6 +183,13 @@ public sealed class UpdateSpecCommandHandler : IRequestHandler<UpdateSpecCommand
             throw new SpecLockedException(spec.Id);
         }
 
+        if (spec.ValidTo is not null)
+            throw new ConflictException("Open the current specification version to edit it.");
+
+        if (request.Dto.ExpectedVersion != spec.Version.ToString() &&
+            (request.Dto.ExpectedVersion is not null || request.Dto.AcceptanceConditions is not null))
+            throw new ConflictException("The specification changed after you opened it. Reload its latest version.");
+
         var beforeSnapshot = SpecMapping.CaptureSpecSnapshot(spec);
         var updateResult = spec.Update(
             request.Dto.Title,
@@ -197,7 +201,8 @@ public sealed class UpdateSpecCommandHandler : IRequestHandler<UpdateSpecCommand
             request.Dto.Definitions,
             request.Dto.AcceptanceCriteria,
             request.Dto.Owners,
-            request.Dto.ReviewTrigger);
+            request.Dto.ReviewTrigger,
+            request.Dto.AcceptanceConditions);
         updateResult.EnsureSuccess("VALIDATION_ERROR");
 
         // Handle RequirementId link/unlink
@@ -236,23 +241,21 @@ public sealed class UpdateSpecCommandHandler : IRequestHandler<UpdateSpecCommand
         await (_unitOfWork.SaveChangesAsync(cancellationToken)).ConfigureAwait(false);
 
         var changes = SpecMapping.BuildSpecChanges(beforeSnapshot, spec);
-        if (changes.Count > 0)
+        var analysisReportId = await _analysisTrigger.TriggerSpecConflictAsync(request.TenantId, request.ProjectId, request.SpecId,
+            new("spec-updated", spec.UpdatedAt.ToDateTimeOffset(), changes.Select(change => change.Field).ToArray()),
+            cancellationToken).ConfigureAwait(false);
+        if (changes.Count > 0 || analysisReportId.HasValue)
         {
             request.AuditLog = new AuditLogRequest(
                 request.UserId,
                 "update",
                 "spec",
                 spec.Id,
-                new { changes },
+                new { changes, analysisReportId },
                 request.TenantId,
                 request.ProjectId);
         }
 
-        _embeddingTrigger.TriggerSpecEmbedding(request.TenantId, request.ProjectId, request.SpecId);
-
-        await (_analysisTrigger.TriggerAsync(
-            request.TenantId, request.ProjectId, "Conflict",
-            request.SpecId, "spec", cancellationToken: cancellationToken)).ConfigureAwait(false);
         await (_analysisTrigger.TriggerAsync(
             request.TenantId, request.ProjectId, "Impact",
             request.SpecId, "spec", cancellationToken: cancellationToken)).ConfigureAwait(false);
@@ -267,8 +270,11 @@ public sealed class UpdateSpecCommandHandler : IRequestHandler<UpdateSpecCommand
 public sealed record DeleteSpecCommand(
     GlobalUniqueId TenantId,
     GlobalUniqueId ProjectId,
-    GlobalUniqueId SpecId) : ICommand<bool>, IAuditableRequest<bool>
+    GlobalUniqueId SpecId) : ICommand<bool>, IAuditableRequest<bool>, IReindexesSpecs<bool>
 {
+    // Deleting clears the Spec's chunks; reactivating builds them again.
+    public IReadOnlyList<Guid> GetReindexedSpecIds(bool response) => response ? [SpecId.ToGuid()] : [];
+
     public AuditLogRequest? AuditLog { get; set; }
 
     public AuditLogRequest? GetAuditLogRequest(bool response) => response ? AuditLog : null;
@@ -277,12 +283,10 @@ public sealed record DeleteSpecCommand(
 public sealed class DeleteSpecCommandHandler : IRequestHandler<DeleteSpecCommand, bool>
 {
     private readonly IUnitOfWork _unitOfWork;
-    private readonly IEmbeddingTriggerService _embeddingTrigger;
 
-    public DeleteSpecCommandHandler(IUnitOfWork unitOfWork, IEmbeddingTriggerService embeddingTrigger)
+    public DeleteSpecCommandHandler(IUnitOfWork unitOfWork)
     {
         _unitOfWork = unitOfWork;
-        _embeddingTrigger = embeddingTrigger;
     }
 
     public async Task<bool> Handle(DeleteSpecCommand request, CancellationToken cancellationToken)
@@ -307,8 +311,6 @@ public sealed class DeleteSpecCommandHandler : IRequestHandler<DeleteSpecCommand
         await (specRepo.UpdateAsync(spec, cancellationToken)).ConfigureAwait(false);
         await (_unitOfWork.SaveChangesAsync(cancellationToken)).ConfigureAwait(false);
 
-        _embeddingTrigger.TriggerSpecEmbedding(request.TenantId, request.ProjectId, request.SpecId);
-
         request.AuditLog = new AuditLogRequest(
             null,
             AuditLog.Actions.Deleted,
@@ -328,8 +330,11 @@ public sealed class DeleteSpecCommandHandler : IRequestHandler<DeleteSpecCommand
 public sealed record ActivateSpecCommand(
     GlobalUniqueId TenantId,
     GlobalUniqueId ProjectId,
-    GlobalUniqueId SpecId) : ICommand<bool>, IAuditableRequest<bool>
+    GlobalUniqueId SpecId) : ICommand<bool>, IAuditableRequest<bool>, IReindexesSpecs<bool>
 {
+    // Deleting clears the Spec's chunks; reactivating builds them again.
+    public IReadOnlyList<Guid> GetReindexedSpecIds(bool response) => response ? [SpecId.ToGuid()] : [];
+
     public AuditLogRequest? AuditLog { get; set; }
 
     public AuditLogRequest? GetAuditLogRequest(bool response) => response ? AuditLog : null;

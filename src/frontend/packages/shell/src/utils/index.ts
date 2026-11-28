@@ -1,3 +1,5 @@
+// @sddp/shell - Utility Exports
+
 export * from './component-resolver';
 export * from './editor-group.utils';
 export * from './split-editor.utils';

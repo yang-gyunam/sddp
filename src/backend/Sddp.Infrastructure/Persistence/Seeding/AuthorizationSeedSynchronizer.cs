@@ -8,21 +8,25 @@ namespace Sddp.Infrastructure.Persistence.Seeding;
 
 /// <summary>
 /// Reconciles the EF authorization seed with the executable role-permission contract.
+/// <paramref name="systemRoles"/> is the installation's role catalog (<see cref="SystemRoleCatalog"/>):
+/// only those roles are created and required, so an edition without a role never seeds it.
 /// </summary>
 internal static class AuthorizationSeedSynchronizer
 {
     internal static async Task<AuthorizationSeedSyncResult> SynchronizeAsync(
         SddpDbContext context,
+        IReadOnlyCollection<RoleType> systemRoles,
         CancellationToken cancellationToken = default)
     {
-        var createdRoles = await SynchronizeRolesAsync(context, cancellationToken).ConfigureAwait(false);
+        ArgumentNullException.ThrowIfNull(systemRoles);
+        var systemRoleTypes = systemRoles.ToHashSet();
+        var createdRoles = await SynchronizeRolesAsync(context, systemRoleTypes, cancellationToken).ConfigureAwait(false);
         var createdPermissions = await SynchronizePermissionsAsync(context, cancellationToken).ConfigureAwait(false);
 
         var roles = await context.Roles
             .Where(role => role.IsSystemRole)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
-        var systemRoleTypes = AuthorizationSeedIds.SystemRoleTypes.ToHashSet();
         var canonicalRoles = roles
             .Where(role => systemRoleTypes.Contains(role.Type))
             .ToList();
@@ -122,9 +126,10 @@ internal static class AuthorizationSeedSynchronizer
 
     private static async Task<int> SynchronizeRolesAsync(
         SddpDbContext context,
+        HashSet<RoleType> systemRoleTypes,
         CancellationToken cancellationToken)
     {
-        var defaultRoles = Role.CreateDefaultRoles().ToList();
+        var defaultRoles = Role.CreateDefaultRoles().Where(role => systemRoleTypes.Contains(role.Type)).ToList();
         var systemRoles = await context.Roles
             .Where(role => role.IsSystemRole)
             .ToListAsync(cancellationToken)
@@ -138,7 +143,6 @@ internal static class AuthorizationSeedSynchronizer
                 $"Multiple seed candidates exist for system role type '{duplicateRoleType.Key}'.");
         }
 
-        var systemRoleTypes = AuthorizationSeedIds.SystemRoleTypes.ToHashSet();
         var existingTypes = systemRoles.Select(role => role.Type).ToHashSet();
         var created = 0;
 

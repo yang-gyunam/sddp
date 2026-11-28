@@ -97,16 +97,18 @@ public sealed class GetConversationsQueryHandler : IRequestHandler<GetConversati
 {
     private readonly IUnitOfWork _unitOfWork;
 
-    public GetConversationsQueryHandler(IUnitOfWork unitOfWork)
+    private readonly IConversationMessageStats _messageStats;
+
+    public GetConversationsQueryHandler(IUnitOfWork unitOfWork, IConversationMessageStats messageStats)
     {
         _unitOfWork = unitOfWork;
+        _messageStats = messageStats;
     }
 
     public async Task<IEnumerable<ConversationSummaryDto>> Handle(GetConversationsQuery request, CancellationToken cancellationToken)
     {
         var conversationRepo = _unitOfWork.Repository<Conversation>();
         var memberRepo = _unitOfWork.Repository<ConversationMember>();
-        var messageRepo = _unitOfWork.Repository<Message>();
         var readStatusRepo = _unitOfWork.Repository<UserReadStatus>();
 
         var conversations = await (conversationRepo.FindAsync(
@@ -136,16 +138,8 @@ public sealed class GetConversationsQueryHandler : IRequestHandler<GetConversati
             .Select(m => m.ConversationId)
             .ToHashSet();
 
-        // Batch load all messages for these conversations (ConversationId is nullable on Message)
-        // Convert to Guid list to avoid Npgsql array type mapping failure with GlobalUniqueId?
-        var conversationGuids = conversationIds.Select(id => id.ToGuid()).ToList();
-        var allMessages = await (messageRepo.FindAsync(
-            m => m.ConversationId.HasValue && conversationGuids.Contains((Guid)m.ConversationId.Value) && m.IsActive,
-            cancellationToken)).ConfigureAwait(false);
-        var messagesByConversation = allMessages
-            .Where(m => m.ConversationId.HasValue)
-            .GroupBy(m => m.ConversationId!.Value)
-            .ToDictionary(g => g.Key, g => g.ToList());
+        // Latest time and unread count per conversation, aggregated by the database.
+        var messageStats = await (_messageStats.GetAsync(conversationIds, readStatusMap, cancellationToken)).ConfigureAwait(false);
 
         var results = new List<ConversationSummaryDto>();
         foreach (var conversation in conversations.OrderBy(c => c.SortOrder).ThenBy(c => c.Name))
@@ -159,28 +153,11 @@ public sealed class GetConversationsQueryHandler : IRequestHandler<GetConversati
                 ? members.Count
                 : 0;
 
-            var conversationMessages = messagesByConversation.TryGetValue(conversation.Id, out var msgs)
-                ? msgs
-                : [];
+            var stat = messageStats.TryGetValue(conversation.Id, out var found) ? found : ConversationMessageStat.Empty;
 
-            DateTimeOffset? lastMessageAt = conversationMessages.Count > 0
-                ? conversationMessages.Max(m => m.CreatedAt.ToDateTimeOffset())
-                : null;
+            DateTimeOffset? lastMessageAt = stat.LastMessageAt;
 
-            var lastReadAt = readStatusMap.TryGetValue(conversation.Id, out var readAt)
-                ? readAt
-                : null;
-
-            int unreadCount;
-            if (lastReadAt.HasValue)
-            {
-                var lastReadTimestamp = Timestamp.FromDateTimeOffset(lastReadAt.Value);
-                unreadCount = conversationMessages.Count(m => m.CreatedAt > lastReadTimestamp);
-            }
-            else
-            {
-                unreadCount = conversationMessages.Count;
-            }
+            var unreadCount = stat.UnreadCount;
 
             results.Add(ConversationMapping.MapConversationSummaryDto(
                 conversation,
@@ -204,16 +181,18 @@ public sealed class GetGlobalConversationsQueryHandler : IRequestHandler<GetGlob
 {
     private readonly IUnitOfWork _unitOfWork;
 
-    public GetGlobalConversationsQueryHandler(IUnitOfWork unitOfWork)
+    private readonly IConversationMessageStats _messageStats;
+
+    public GetGlobalConversationsQueryHandler(IUnitOfWork unitOfWork, IConversationMessageStats messageStats)
     {
         _unitOfWork = unitOfWork;
+        _messageStats = messageStats;
     }
 
     public async Task<IEnumerable<ConversationSummaryDto>> Handle(GetGlobalConversationsQuery request, CancellationToken cancellationToken)
     {
         var conversationRepo = _unitOfWork.Repository<Conversation>();
         var memberRepo = _unitOfWork.Repository<ConversationMember>();
-        var messageRepo = _unitOfWork.Repository<Message>();
         var readStatusRepo = _unitOfWork.Repository<UserReadStatus>();
 
         var conversations = await (conversationRepo.FindAsync(
@@ -243,16 +222,8 @@ public sealed class GetGlobalConversationsQueryHandler : IRequestHandler<GetGlob
             .Select(m => m.ConversationId)
             .ToHashSet();
 
-        // Batch load all messages for these conversations (ConversationId is nullable on Message)
-        // Convert to Guid list to avoid Npgsql array type mapping failure with GlobalUniqueId?
-        var conversationGuids = conversationIds.Select(id => id.ToGuid()).ToList();
-        var allMessages = await (messageRepo.FindAsync(
-            m => m.ConversationId.HasValue && conversationGuids.Contains((Guid)m.ConversationId.Value) && m.IsActive,
-            cancellationToken)).ConfigureAwait(false);
-        var messagesByConversation = allMessages
-            .Where(m => m.ConversationId.HasValue)
-            .GroupBy(m => m.ConversationId!.Value)
-            .ToDictionary(g => g.Key, g => g.ToList());
+        // Latest time and unread count per conversation, aggregated by the database.
+        var messageStats = await (_messageStats.GetAsync(conversationIds, readStatusMap, cancellationToken)).ConfigureAwait(false);
 
         var results = new List<ConversationSummaryDto>();
         foreach (var conversation in conversations.OrderBy(c => c.SortOrder).ThenBy(c => c.Name))
@@ -267,28 +238,11 @@ public sealed class GetGlobalConversationsQueryHandler : IRequestHandler<GetGlob
                 ? members.Count
                 : 0;
 
-            var conversationMessages = messagesByConversation.TryGetValue(conversation.Id, out var msgs)
-                ? msgs
-                : [];
+            var stat = messageStats.TryGetValue(conversation.Id, out var found) ? found : ConversationMessageStat.Empty;
 
-            DateTimeOffset? lastMessageAt = conversationMessages.Count > 0
-                ? conversationMessages.Max(m => m.CreatedAt.ToDateTimeOffset())
-                : null;
+            DateTimeOffset? lastMessageAt = stat.LastMessageAt;
 
-            var lastReadAt = readStatusMap.TryGetValue(conversation.Id, out var readAt)
-                ? readAt
-                : null;
-
-            int unreadCount;
-            if (lastReadAt.HasValue)
-            {
-                var lastReadTimestamp = Timestamp.FromDateTimeOffset(lastReadAt.Value);
-                unreadCount = conversationMessages.Count(m => m.CreatedAt > lastReadTimestamp);
-            }
-            else
-            {
-                unreadCount = conversationMessages.Count;
-            }
+            var unreadCount = stat.UnreadCount;
 
             results.Add(ConversationMapping.MapConversationSummaryDto(
                 conversation,
@@ -376,16 +330,18 @@ public sealed class GetUnreadCountsQueryHandler : IRequestHandler<GetUnreadCount
 {
     private readonly IUnitOfWork _unitOfWork;
 
-    public GetUnreadCountsQueryHandler(IUnitOfWork unitOfWork)
+    private readonly IConversationMessageStats _messageStats;
+
+    public GetUnreadCountsQueryHandler(IUnitOfWork unitOfWork, IConversationMessageStats messageStats)
     {
         _unitOfWork = unitOfWork;
+        _messageStats = messageStats;
     }
 
     public async Task<UnreadCountsDto> Handle(GetUnreadCountsQuery request, CancellationToken cancellationToken)
     {
         var conversationRepo = _unitOfWork.Repository<Conversation>();
         var memberRepo = _unitOfWork.Repository<ConversationMember>();
-        var messageRepo = _unitOfWork.Repository<Message>();
         var readStatusRepo = _unitOfWork.Repository<UserReadStatus>();
 
         // Get conversations the user can access
@@ -430,43 +386,20 @@ public sealed class GetUnreadCountsQueryHandler : IRequestHandler<GetUnreadCount
             rs => rs.ConversationId,
             rs => rs.LastReadAt?.ToDateTimeOffset());
 
-        // Messages
-        var accessibleGuids = accessibleIds.Select(id => id.ToGuid()).ToList();
-        var allMessages = await (messageRepo.FindAsync(
-            m => m.ConversationId.HasValue && accessibleGuids.Contains((Guid)m.ConversationId.Value) && m.IsActive,
-            cancellationToken)).ConfigureAwait(false);
-        var messagesByConversation = allMessages
-            .Where(m => m.ConversationId.HasValue)
-            .GroupBy(m => m.ConversationId!.Value)
-            .ToDictionary(g => g.Key, g => g.ToList());
+        // Latest time and unread count per conversation, aggregated by the database.
+        var messageStats = await (_messageStats.GetAsync(accessibleIds, readStatusMap, cancellationToken)).ConfigureAwait(false);
 
         var byConversation = new List<ConversationUnreadDto>();
         var totalUnread = 0;
 
         foreach (var conversation in accessibleConversations)
         {
-            var conversationMessages = messagesByConversation.TryGetValue(conversation.Id, out var msgs)
-                ? msgs : [];
-
-            var lastReadAt = readStatusMap.TryGetValue(conversation.Id, out var readAt)
-                ? readAt : null;
-
-            int unreadCount;
-            if (lastReadAt.HasValue)
-            {
-                var lastReadTimestamp = Timestamp.FromDateTimeOffset(lastReadAt.Value);
-                unreadCount = conversationMessages.Count(m => m.CreatedAt > lastReadTimestamp);
-            }
-            else
-            {
-                unreadCount = conversationMessages.Count;
-            }
+            var stat = messageStats.TryGetValue(conversation.Id, out var found) ? found : ConversationMessageStat.Empty;
+            var unreadCount = stat.UnreadCount;
 
             if (unreadCount > 0)
             {
-                var lastMessageAt = conversationMessages.Count > 0
-                    ? conversationMessages.Max(m => m.CreatedAt.ToDateTimeOffset())
-                    : (DateTimeOffset?)null;
+                var lastMessageAt = stat.LastMessageAt;
 
                 byConversation.Add(new ConversationUnreadDto(
                     conversation.Id.ToString(),
@@ -615,9 +548,12 @@ public sealed class GetStarredConversationsQueryHandler : IRequestHandler<GetSta
 {
     private readonly IUnitOfWork _unitOfWork;
 
-    public GetStarredConversationsQueryHandler(IUnitOfWork unitOfWork)
+    private readonly IConversationMessageStats _messageStats;
+
+    public GetStarredConversationsQueryHandler(IUnitOfWork unitOfWork, IConversationMessageStats messageStats)
     {
         _unitOfWork = unitOfWork;
+        _messageStats = messageStats;
     }
 
     public async Task<IEnumerable<ConversationSummaryDto>> Handle(GetStarredConversationsQuery request, CancellationToken cancellationToken)
@@ -625,7 +561,6 @@ public sealed class GetStarredConversationsQueryHandler : IRequestHandler<GetSta
         var settingsRepo = _unitOfWork.Repository<UserConversationSettings>();
         var conversationRepo = _unitOfWork.Repository<Conversation>();
         var memberRepo = _unitOfWork.Repository<ConversationMember>();
-        var messageRepo = _unitOfWork.Repository<Message>();
         var readStatusRepo = _unitOfWork.Repository<UserReadStatus>();
 
         // Find starred conversation IDs for this user
@@ -667,14 +602,9 @@ public sealed class GetStarredConversationsQueryHandler : IRequestHandler<GetSta
             .GroupBy(m => m.ConversationId)
             .ToDictionary(g => g.Key, g => g.Count());
 
-        var conversationGuids = conversationIds.Select(id => id.ToGuid()).ToList();
-        var allMessages = await (messageRepo.FindAsync(
-            m => m.ConversationId.HasValue && conversationGuids.Contains((Guid)m.ConversationId.Value),
-            cancellationToken)).ConfigureAwait(false);
-        var messagesByConversation = allMessages
-            .Where(m => m.ConversationId.HasValue)
-            .GroupBy(m => m.ConversationId!.Value)
-            .ToDictionary(g => g.Key, g => g.ToList());
+        // Latest time and unread count per conversation, aggregated by the database. Counts active
+        // messages only, like every other conversation list (this list used to count deleted ones too).
+        var messageStats = await (_messageStats.GetAsync(conversationIds, readStatusMap, cancellationToken)).ConfigureAwait(false);
 
         var results = new List<ConversationSummaryDto>();
         foreach (var conversation in conversations.OrderBy(c => c.Name))
@@ -688,28 +618,11 @@ public sealed class GetStarredConversationsQueryHandler : IRequestHandler<GetSta
                 ? count
                 : 0;
 
-            var conversationMessages = messagesByConversation.TryGetValue(conversation.Id, out var msgs)
-                ? msgs
-                : [];
+            var stat = messageStats.TryGetValue(conversation.Id, out var found) ? found : ConversationMessageStat.Empty;
 
-            DateTimeOffset? lastMessageAt = conversationMessages.Count > 0
-                ? conversationMessages.Max(m => m.CreatedAt.ToDateTimeOffset())
-                : null;
+            DateTimeOffset? lastMessageAt = stat.LastMessageAt;
 
-            var lastReadAt = readStatusMap.TryGetValue(conversation.Id, out var readAt)
-                ? readAt
-                : null;
-
-            int unreadCount;
-            if (lastReadAt.HasValue)
-            {
-                var lastReadTimestamp = Timestamp.FromDateTimeOffset(lastReadAt.Value);
-                unreadCount = conversationMessages.Count(m => m.CreatedAt > lastReadTimestamp);
-            }
-            else
-            {
-                unreadCount = conversationMessages.Count;
-            }
+            var unreadCount = stat.UnreadCount;
 
             results.Add(ConversationMapping.MapConversationSummaryDto(
                 conversation,

@@ -72,7 +72,7 @@ public class SlaPoliciesController : BaseApiController
     [HttpPost("policies")]
     [ResourceScopeExempt("Creation endpoint: the policy does not exist yet, so there is no resource to resolve a project from; it is written into the requested project, which membership and the UserManage permission already gate.")]
     [RequirePermission(PermissionCodes.UserManage)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> CreatePolicy(
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
         [FromHeader(Name = "X-Project-Id")] string? projectIdHeader,
@@ -99,7 +99,7 @@ public class SlaPoliciesController : BaseApiController
     [HttpPut("policies/{id}")]
     [ResourceScope<SlaPolicy>("id")]
     [RequirePermission(PermissionCodes.UserManage)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> UpdatePolicy(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -127,7 +127,7 @@ public class SlaPoliciesController : BaseApiController
     [HttpDelete("policies/{id}")]
     [ResourceScope<SlaPolicy>("id")]
     [RequirePermission(PermissionCodes.UserManage)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> DeletePolicy(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,

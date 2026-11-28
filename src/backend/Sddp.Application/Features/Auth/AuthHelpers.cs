@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Sddp.Abstractions.DTOs;
 using Sddp.Abstractions.Exceptions;
 using Sddp.Abstractions.Interfaces;
@@ -8,6 +10,15 @@ namespace Sddp.Application.Features.Auth;
 
 internal static class AuthHelpers
 {
+    /// <summary>
+    /// Fingerprint of the password a session was authenticated with. Every password change writes
+    /// a new salted hash, so the stamp changes with it; refresh refuses a session whose stamp no
+    /// longer matches. This closes the window where a login verified the old password, a change
+    /// revoked sessions, and the login then stored its token under the post-revoke generation.
+    /// </summary>
+    internal static string CredentialStamp(User user) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(user.PasswordHash)));
+
     internal static async Task<IReadOnlyList<UserRole>> GetUserRolesEntitiesAsync(
         IUnitOfWork unitOfWork,
         GlobalUniqueId userId,

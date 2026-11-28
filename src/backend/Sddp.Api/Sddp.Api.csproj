@@ -48,4 +48,7 @@
   <ItemGroup>
     <EmbeddedResource Include="../../../sddp.config.json" LogicalName="Sddp.Distribution.json" />
   </ItemGroup>
+  <!-- Pro references, packages and publish steps. The file sits under the Pro root, which the Free
+       export drops, so this project builds both editions unchanged. -->
+  <Import Project="Pro/Pro.targets" Condition="Exists('$(MSBuildProjectDirectory)/Pro/Pro.targets')" />
 </Project>

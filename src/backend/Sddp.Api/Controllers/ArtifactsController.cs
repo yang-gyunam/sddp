@@ -277,7 +277,7 @@ public class ArtifactsController : BaseApiController
     [HttpPost]
     [ResourceScopeExempt("Upsert endpoint: the artifact id, when present, arrives in the body rather than the route, and the handler ignores an artifact whose ProjectId differs from the requested project.")]
     [RequirePermission(PermissionCodes.GenerationExecute)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> UpsertArtifact(
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
         [FromHeader(Name = "X-Project-Id")] string? projectIdHeader,
@@ -327,23 +327,21 @@ public class ArtifactsController : BaseApiController
     [HttpPost("{id}/regenerate")]
     [ResourceScopeExempt("Gone: the action reads no resource and returns 410 for every id, so there is nothing to scope. Removing the route entirely would drop a surface external users have had since v0.1.0.")]
     [RequirePermission(PermissionCodes.GenerationExecute)]
-    [Authorize]
-    public IActionResult RegenerateArtifact(Guid id)
+    [Authorize(Policy = "NoAIWrite")]
+    public IActionResult RegenerateArtifact(Guid id, [FromServices] GenerationGuidance guidance)
     {
         _ = id;
         return StatusCode(
             StatusCodes.Status410Gone,
             ApiResponse<object>.Fail(
                 "GENERATION_VIA_CLI",
-                "Artifact regeneration is not available over HTTP. Generation tools are not included in this installation. "
-                + "Contact your deployment operator for separately managed generation; this API displays artifacts already "
-                + "produced."));
+                guidance.RegenerationUnavailableMessage));
     }
 
     [HttpPost("verify")]
     [ResourceScopeExempt("Verification endpoint: the artifact id arrives in the body rather than the route, and the handler refuses an artifact whose ProjectId differs from the requested project.")]
     [RequirePermission(PermissionCodes.GenerationExecute)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> VerifyArtifact(
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
         [FromHeader(Name = "X-Project-Id")] string? projectIdHeader,
@@ -382,7 +380,7 @@ public class ArtifactsController : BaseApiController
     [HttpDelete("{id}")]
     [ResourceScope<ArtifactTracking>("id")]
     [RequirePermission(PermissionCodes.GenerationRollback)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> DeactivateArtifact(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -418,7 +416,7 @@ public class ArtifactsController : BaseApiController
     [HttpPut("{id}/activate")]
     [ResourceScope<ArtifactTracking>("id")]
     [RequirePermission(PermissionCodes.GenerationRollback)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> ActivateArtifact(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -546,7 +544,7 @@ public class ArtifactsController : BaseApiController
     [HttpPost("mappings")]
     [ResourceScopeExempt("Creation endpoint: the mapping does not exist yet, so there is nothing to resolve a project from.")]
     [RequirePermission(PermissionCodes.GenerationExecute)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> CreateMapping(
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
         [FromHeader(Name = "X-Project-Id")] string? projectIdHeader,
@@ -577,7 +575,7 @@ public class ArtifactsController : BaseApiController
     [HttpPut("mappings/{id}/source")]
     [ResourceScope<ArtifactToSpecMapping>("id")]
     [RequirePermission(PermissionCodes.GenerationExecute)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> UpdateMappingSource(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -607,7 +605,7 @@ public class ArtifactsController : BaseApiController
     [HttpDelete("mappings/{id}")]
     [ResourceScope<ArtifactToSpecMapping>("id")]
     [RequirePermission(PermissionCodes.GenerationExecute)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> DeleteMapping(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,

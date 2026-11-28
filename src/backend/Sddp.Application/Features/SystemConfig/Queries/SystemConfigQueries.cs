@@ -1,3 +1,4 @@
+using Sddp.Abstractions.Constants;
 using MediatR;
 using Dapper;
 using System.Data;
@@ -22,21 +23,25 @@ public sealed class GetSystemConfigQueryHandler : IRequestHandler<GetSystemConfi
     private readonly IUnitOfWork _unitOfWork;
     private readonly IDbConnection? _connection;
     private readonly ILogger<GetSystemConfigQueryHandler>? _logger;
+    private readonly SystemConfigDefaults _defaults;
     private const decimal BytesPerGiB = 1024m * 1024m * 1024m;
 
-    public GetSystemConfigQueryHandler(IUnitOfWork unitOfWork)
+    public GetSystemConfigQueryHandler(IUnitOfWork unitOfWork, SystemConfigDefaults defaults)
     {
         _unitOfWork = unitOfWork;
+        _defaults = defaults;
     }
 
     public GetSystemConfigQueryHandler(
         IUnitOfWork unitOfWork,
         IDbConnection connection,
-        ILogger<GetSystemConfigQueryHandler> logger)
+        ILogger<GetSystemConfigQueryHandler> logger,
+        SystemConfigDefaults defaults)
     {
         _unitOfWork = unitOfWork;
         _connection = connection;
         _logger = logger;
+        _defaults = defaults;
     }
 
     public async Task<SystemConfigDto> Handle(GetSystemConfigQuery request, CancellationToken cancellationToken)
@@ -47,7 +52,7 @@ public sealed class GetSystemConfigQueryHandler : IRequestHandler<GetSystemConfi
             request.ProjectId,
             cancellationToken)).ConfigureAwait(false);
 
-        var config = SystemConfigHelpers.BuildSystemConfig(configs);
+        var config = SystemConfigHelpers.BuildSystemConfig(configs, _defaults);
         var runtimeStorage = await (TryGetRuntimeStorageMetricsAsync(cancellationToken)).ConfigureAwait(false);
         if (runtimeStorage == null)
         {

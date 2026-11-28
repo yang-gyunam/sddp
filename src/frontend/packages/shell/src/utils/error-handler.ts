@@ -1,14 +1,34 @@
 /**
  * Global Error Handler
  * Captures uncaught errors and unhandled promise rejections
- * and reports them to the problems store for display in Bottom Panel.
+ * and reports them to the problems store for display in Bottom Panel
  */
 
 import { problems } from '../stores/panel-content.store';
 import { panel } from '../stores/panel.store';
 
+/** What the handler sends to an edition's error reporting. */
+export interface ErrorReport {
+  errorType: string;
+  message: string;
+  stack?: string;
+  component?: string;
+}
+
+let reporter: ((report: ErrorReport) => void) | undefined;
+
+/**
+ * Sends uncaught errors to the edition's error reporting as well as to the Problems panel. The
+ * edition sets it once, before the app mounts; without it errors stay in the browser.
+ */
+export function setErrorReporter(next: ((report: ErrorReport) => void) | undefined): void {
+  reporter = next;
+}
+
 export interface ErrorHandlerOptions {
+  /** Whether to also log to console (default: true) */
   logToConsole?: boolean;
+  /** Whether to show panel on error (default: false) */
   showPanelOnError?: boolean;
 }
 
@@ -18,9 +38,14 @@ let options: ErrorHandlerOptions = {
   showPanelOnError: false,
 };
 
+/**
+ * Format error stack trace for display
+ */
 function formatStack(stack?: string): { file?: string; line?: number; column?: number } {
   if (!stack) return {};
 
+  // Try to extract file, line, column from stack trace
+  // Format: "at functionName (file:line:column)" or "at file:line:column"
   const match = stack.match(/at\s+(?:.*?\s+\()?(.+?):(\d+):(\d+)\)?/);
   if (match) {
     return {
@@ -32,6 +57,9 @@ function formatStack(stack?: string): { file?: string; line?: number; column?: n
   return {};
 }
 
+/**
+ * Handle uncaught errors
+ */
 function handleError(event: ErrorEvent): void {
   const { file, line, column } = formatStack(event.error?.stack);
 
@@ -55,8 +83,18 @@ function handleError(event: ErrorEvent): void {
     panel.show();
     panel.setActiveTab('problems');
   }
+
+  reporter?.({
+    errorType: event.error?.name || 'UNCAUGHT_ERROR',
+    message: event.message || 'Unknown error',
+    stack: event.error?.stack,
+    component: file || event.filename,
+  });
 }
 
+/**
+ * Handle unhandled promise rejections
+ */
 function handleUnhandledRejection(event: PromiseRejectionEvent): void {
   const error = event.reason;
   const message = error instanceof Error ? error.message : String(error);
@@ -83,8 +121,18 @@ function handleUnhandledRejection(event: PromiseRejectionEvent): void {
     panel.show();
     panel.setActiveTab('problems');
   }
+
+  reporter?.({
+    errorType: error instanceof Error ? error.name : 'UNHANDLED_REJECTION',
+    message,
+    stack,
+    component: file,
+  });
 }
 
+/**
+ * Initialize global error handler
+ */
 export function initErrorHandler(opts?: ErrorHandlerOptions): void {
   if (isInitialized) {
     console.warn('[ErrorHandler] Already initialized');
@@ -103,14 +151,21 @@ export function initErrorHandler(opts?: ErrorHandlerOptions): void {
   }
 }
 
+/**
+ * Cleanup global error handler
+ */
 export function destroyErrorHandler(): void {
   if (!isInitialized) return;
 
   window.removeEventListener('error', handleError);
   window.removeEventListener('unhandledrejection', handleUnhandledRejection);
+
   isInitialized = false;
 }
 
+/**
+ * Manually report an error to the problems panel
+ */
 export function reportError(
   message: string,
   opts?: {
@@ -132,6 +187,9 @@ export function reportError(
   });
 }
 
+/**
+ * Manually report a warning to the problems panel
+ */
 export function reportWarning(
   message: string,
   opts?: {
@@ -153,6 +211,9 @@ export function reportWarning(
   });
 }
 
+/**
+ * Manually report an info message to the problems panel
+ */
 export function reportInfo(
   message: string,
   opts?: {
@@ -168,7 +229,18 @@ export function reportInfo(
   });
 }
 
+/**
+ * Open problems panel and show problems tab
+ */
 export function showProblemsPanel(): void {
   panel.show();
   panel.setActiveTab('problems');
+}
+
+/**
+ * Open output panel and show output tab
+ */
+export function showOutputPanel(): void {
+  panel.show();
+  panel.setActiveTab('output');
 }

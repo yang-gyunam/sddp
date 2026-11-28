@@ -42,7 +42,7 @@ public class RelationshipsController : BaseApiController
     [HttpPost]
     [ResourceScopeExempt("Creation endpoint: the relationship does not exist yet, and its two endpoints are validated against the requested project before it is written.")]
     [RequirePermission(PermissionCodes.RequirementUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> CreateRelationship(
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
         [FromHeader(Name = "X-Project-Id")] string? projectIdHeader,
@@ -321,7 +321,7 @@ public class RelationshipsController : BaseApiController
     [HttpDelete("{id}")]
     [ResourceScope<Relationship>("id")]
     [RequirePermission(PermissionCodes.RequirementUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> InvalidateRelationship(
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
         [FromHeader(Name = "X-Project-Id")] string? projectIdHeader,

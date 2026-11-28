@@ -27,7 +27,7 @@ public sealed class GitConnectionsController(ISender sender) : BaseApiController
     [ResourceScopeExempt("Tenant administrator operation; the service validates connection and allowed project ownership within the authenticated tenant.")]
     [HttpPost]
     [RequirePermission(PermissionCodes.UserManage)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     [ProducesResponseType(typeof(ApiResponse<GitConnectionDto>), 201)]
     [ProducesResponseType(400), ProducesResponseType(403)]
     public async Task<IActionResult> Create([FromBody] CreateGitConnectionDto input, CancellationToken ct)
@@ -40,7 +40,7 @@ public sealed class GitConnectionsController(ISender sender) : BaseApiController
     [ResourceScopeExempt("Tenant administrator operation; the service validates connection and allowed project ownership within the authenticated tenant.")]
     [HttpPut("{id}")]
     [RequirePermission(PermissionCodes.UserManage)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     [ProducesResponseType(typeof(ApiResponse<GitConnectionDto>), 200)]
     [ProducesResponseType(400), ProducesResponseType(404), ProducesResponseType(409)]
     public async Task<IActionResult> Update(string id, [FromBody] UpdateGitConnectionDto input, CancellationToken ct)
@@ -53,7 +53,7 @@ public sealed class GitConnectionsController(ISender sender) : BaseApiController
     [ResourceScopeExempt("Tenant administrator operation; the service validates connection and allowed project ownership within the authenticated tenant.")]
     [HttpDelete("{id}")]
     [RequirePermission(PermissionCodes.UserManage)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     [ProducesResponseType(204), ProducesResponseType(404), ProducesResponseType(409)]
     public async Task<IActionResult> Delete(string id, [FromQuery] int expectedVersion, CancellationToken ct)
     {

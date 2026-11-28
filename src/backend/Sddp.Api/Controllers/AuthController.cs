@@ -89,7 +89,7 @@ public class AuthController : BaseApiController
     [ResourceScopeExempt("Keyed by the caller's own NameIdentifier claim, so a user can only ever change their own password; no project takes part.")]
     [Authorize]
     [MutationAuthorizationExempt("An authenticated user may change only their own password.")]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> ChangePassword(
         [FromBody] ChangePasswordRequest request,
         CancellationToken cancellationToken)
@@ -100,7 +100,9 @@ public class AuthController : BaseApiController
             return Unauthorized();
         }
 
-        await _sender.Send(new ChangePasswordCommand(userId, request), cancellationToken);
+        // Other sessions are revoked; the calling session continues on the replacement token.
+        var result = await _sender.Send(new ChangePasswordCommand(userId, request, ResolveRefreshToken()), cancellationToken);
+        if (result.RefreshToken is not null) SetRefreshSessionCookies(result.RefreshToken);
         return Ok(ApiResponse<object>.Ok(new { changed = true }));
     }
 

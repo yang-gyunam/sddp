@@ -1,6 +1,8 @@
 <!-- Section: SpecDetailGenerationTab — Specs > SpecDetailView -->
 <script lang="ts">
   import { Button, Checkbox, Icon, Spinner } from '@sddp/ui';
+  import EditionSlot from '../../../../edition/EditionSlot.svelte';
+  import { editionSlot } from '../../../../edition/registry';
   import type { Artifact } from '../../../../artifact/types';
   import type { SpecStatus } from '../../../types';
 
@@ -64,11 +66,16 @@
       data-testid="generation-unavailable"
     >
       <Icon name="info" size="sm" />
-      <p class="text-xs text-[var(--color-text-secondary)]">
-        Generation tools are not included in this installation. Contact your deployment operator
-        to generate artifacts using separately managed tooling. This screen shows recorded results;
-        selecting outputs does not start generation.
-      </p>
+      <!-- Where the edition ships a generation tool, it names it here. -->
+      <EditionSlot load={editionSlot('GenerationToolNotice')} props={{}}>
+        {#snippet fallback()}
+          <p class="text-xs text-[var(--color-text-secondary)]">
+            Generation tools are not included in this installation. Contact your deployment operator
+            to generate artifacts using separately managed tooling. This screen shows recorded results;
+            selecting outputs does not start generation.
+          </p>
+        {/snippet}
+      </EditionSlot>
     </div>
   {/if}
 

@@ -19,10 +19,12 @@ public sealed record GetDirectMessagesQuery(
 public sealed class GetDirectMessagesQueryHandler : IRequestHandler<GetDirectMessagesQuery, IEnumerable<DMDto>>
 {
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IConversationMessageStats _messageStats;
 
-    public GetDirectMessagesQueryHandler(IUnitOfWork unitOfWork)
+    public GetDirectMessagesQueryHandler(IUnitOfWork unitOfWork, IConversationMessageStats messageStats)
     {
         _unitOfWork = unitOfWork;
+        _messageStats = messageStats;
     }
 
     public async Task<IEnumerable<DMDto>> Handle(GetDirectMessagesQuery request, CancellationToken cancellationToken)
@@ -30,7 +32,6 @@ public sealed class GetDirectMessagesQueryHandler : IRequestHandler<GetDirectMes
         var conversationRepo = _unitOfWork.Repository<Conversation>();
         var dmRepo = _unitOfWork.Repository<DirectMessage>();
         var memberRepo = _unitOfWork.Repository<ConversationMember>();
-        var messageRepo = _unitOfWork.Repository<Message>();
         var userRepo = _unitOfWork.Repository<User>();
         var readStatusRepo = _unitOfWork.Repository<UserReadStatus>();
 
@@ -95,22 +96,19 @@ public sealed class GetDirectMessagesQueryHandler : IRequestHandler<GetDirectMes
             cancellationToken)).ConfigureAwait(false);
         var userMap = users.ToDictionary(u => u.Id, u => u);
 
-        // 5. Load last messages per DM
-        var allMessages = await (messageRepo.FindAsync(
-            m => m.ConversationId.HasValue && dmGuids.Contains((Guid)m.ConversationId.Value) && m.IsActive,
-            cancellationToken)).ConfigureAwait(false);
-        var lastMessageByConversation = allMessages
-            .Where(m => m.ConversationId.HasValue)
-            .GroupBy(m => m.ConversationId!.Value)
-            .ToDictionary(g => g.Key, g => g.OrderByDescending(m => m.CreatedAt.ToDateTimeOffset()).First());
-
-        // 6. Load read statuses
+        // 5. Load read statuses
         var readStatuses = await (readStatusRepo.FindAsync(
             rs => rs.UserId == request.UserId,
             cancellationToken)).ConfigureAwait(false);
         var readStatusMap = readStatuses.ToDictionary(
             rs => rs.ConversationId,
             rs => rs.LastReadAt?.ToDateTimeOffset());
+
+        // 6. Latest message, its time and the unread count per DM from one database statement. Loading
+        // every DM message to pick the newest made this list grow with the whole history, and reading
+        // the preview again afterwards could pair a body edited (or a message deleted) since with the
+        // older badge beside it.
+        var messageStats = await (_messageStats.GetWithLastMessageAsync(dmIds, readStatusMap, cancellationToken)).ConfigureAwait(false);
 
         // 7. Build DMDto list
         var results = new List<DMDto>();
@@ -126,23 +124,9 @@ public sealed class GetDirectMessagesQueryHandler : IRequestHandler<GetDirectMes
             }
 
             var otherUser = userMap.TryGetValue(otherMember.UserId, out var u) ? u : null;
-            var lastMessage = lastMessageByConversation.TryGetValue(dm.Id, out var msg) ? msg : null;
-
-            // Unread count
-            var lastReadAt = readStatusMap.TryGetValue(dm.Id, out var readAt) ? readAt : null;
-            var conversationMessages = allMessages
-                .Where(m => m.ConversationId.HasValue && m.ConversationId.Value == dm.Id)
-                .ToList();
-            int unreadCount;
-            if (lastReadAt.HasValue)
-            {
-                var lastReadTimestamp = Timestamp.FromDateTimeOffset(lastReadAt.Value);
-                unreadCount = conversationMessages.Count(m => m.CreatedAt > lastReadTimestamp);
-            }
-            else
-            {
-                unreadCount = conversationMessages.Count;
-            }
+            var stat = messageStats.TryGetValue(dm.Id, out var found) ? found : ConversationMessageStat.Empty;
+            var lastMessage = stat.LastMessage;
+            var unreadCount = stat.UnreadCount;
 
             MessageDto? lastMessageDto = null;
             if (lastMessage is not null)
@@ -161,8 +145,8 @@ public sealed class GetDirectMessagesQueryHandler : IRequestHandler<GetDirectMes
                     References: lastMessage.References,
                     ReplyToId: lastMessage.ReplyToId?.ToString(),
                     IsEdited: lastMessage.IsEdited,
-                    CreatedAt: lastMessage.CreatedAt.ToDateTimeOffset(),
-                    UpdatedAt: lastMessage.UpdatedAt.ToDateTimeOffset());
+                    CreatedAt: lastMessage.CreatedAt,
+                    UpdatedAt: lastMessage.UpdatedAt);
             }
 
             var otherUserRef = new UserRefDto(

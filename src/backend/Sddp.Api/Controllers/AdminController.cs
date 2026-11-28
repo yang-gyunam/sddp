@@ -32,7 +32,7 @@ public class AdminController : BaseApiController
     [HttpPost("projects/{id}/reset")]
     [ResourceScope<Project>("id")]
     [RequirePermission(PermissionCodes.UserManage)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> ResetProjectData(
         string id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -63,7 +63,7 @@ public class AdminController : BaseApiController
     [HttpPost("tenants/reset")]
     [ResourceScopeExempt("Tenant-wide operation with no resource id in the route; RequireAdmin resolves roles against the tenant in TenantContext, so it cannot reach another tenant.")]
     [RequirePermission(PermissionCodes.UserManage)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> ResetTenantData(
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
         [FromBody] ResetTenantDataDto dto,

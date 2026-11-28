@@ -2,6 +2,33 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v0.8.1] - 2026-11-28
+
+### Specifications
+
+- Add structured acceptance conditions to specifications, with an editor in the specification form and a checklist in the review workflow.
+- Record a category when rejecting a specification, and keep the most recent rejection on the specification.
+- Refuse to edit an expired specification version, or to save over a newer version, with HTTP 409 instead of overwriting it. Requests may send `expectedVersion`; requests that omit it keep working.
+- Stop the specification Generation action from naming a command-line tool that the Free edition does not include.
+
+### Sessions and project access
+
+- Keep the current session after a password change and prevent other sessions from renewing.
+- Prevent a user's existing sessions from renewing after an administrator resets their password.
+- Clear cached membership on the API instance that removes or deactivates a project member. Other instances can retain the cached membership for up to 30 seconds.
+
+### Conversations
+
+- Count messages in the database so list requests read less message data.
+- Read the list timestamp, direct message preview, and unread count together.
+- Exclude deleted messages from unread counts in the starred list.
+
+### Upgrades and compatibility
+
+- Apply V030 and V032 in a single transaction before starting the updated API. Both add a nullable column to `specs`. Until both columns exist, `/health` returns HTTP 503 and names the missing migration. [Upgrade from Free 0.8.0](docs/public-guide.md#upgrade-from-free-080)
+- Sign in again once after upgrading. Sessions created by an earlier version cannot renew.
+- Treat `AIAgent` as a system role in the API schema. Free installations do not assign this role.
+
 ## [v0.8.0] - 2026-11-25
 
 ### Git File Viewer
@@ -162,7 +189,7 @@ Project Search and Service Health are included by default in Free and Pro.
 ### Repository setup and access
 
 - Add repository drafts, connection checks and confirmation in Settings → Project → General. Require confirmation before saving the first file relationship and lock the confirmed repository coordinates.
-- Allow public repositories only in the free edition. Reject authentication token registration and repositories that require authentication on the server.
+- Allow public repositories only in the Free edition. Reject authentication token registration and repositories that require authentication on the server.
 - Let administrators register project-scoped public GitHub/Gitea connections in System Config and select the connection in project settings.
 - Check anonymous GitHub readability during Files access without consuming the provider's metadata API quota on each read.
 - Enforce project access restrictions on Artifact source reads, refresh the repository form after Reload, and preserve the current repository configuration during project snapshot restore.
@@ -187,7 +214,7 @@ See [release notes](RELEASE.md) for installation, upgrade precautions and valida
 
 - Update the ASP.NET Core runtime to 10.0.13 with a pinned image digest.
 - Update ProseMirror and affected transitive dependencies within the existing package ranges.
-- Keep shared conversation and snapshot integration compatible with the free edition, including disabled AI UI adapters.
+- Keep shared conversation and snapshot integration compatible with the Free edition, including disabled AI UI adapters.
 - Verify public builds, tests, fresh-database/API behavior and edition boundaries locally.
 
 ### OnBrick corrections

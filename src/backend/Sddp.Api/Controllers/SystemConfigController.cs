@@ -207,7 +207,7 @@ public class SystemConfigController : BaseApiController
         [ResourceScopeExempt("Write addressed by scope rather than by a resource id; the header project is membership checked and UserManage is required in that scope.")]
     [RequirePermission(PermissionCodes.UserManage)]
     [Authorize(Policy = "CanManageUsers")]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> SaveConfig([FromBody] UpdateSystemConfigDto dto, CancellationToken cancellationToken = default)
     {
         if (dto.General?.SiteName is not null || dto.General?.SiteUrl is not null)
@@ -284,7 +284,7 @@ public class SystemConfigController : BaseApiController
         [ResourceScopeExempt("The route names a config group, not a database-owned id; the header project is membership checked and UserManage is required in that scope.")]
     [RequirePermission(PermissionCodes.UserManage)]
     [Authorize(Policy = "CanManageUsers")]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> SetConfigGroup(string group, [FromBody] SetConfigGroupRequest request, CancellationToken cancellationToken = default)
     {
         var validGroups = new[] { "general", "auth", "storage", "performance", "aiAgent" };
@@ -354,7 +354,7 @@ public class SystemConfigController : BaseApiController
         [ResourceScopeExempt("The route names a config group and key, not a database-owned id; the header project is membership checked and UserManage is required in that scope.")]
     [RequirePermission(PermissionCodes.UserManage)]
     [Authorize(Policy = "CanManageUsers")]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> SetConfigValue(string group, string key, [FromBody] SetConfigValueRequest request, CancellationToken cancellationToken = default)
     {
         if (!IsConfigGroupEnabled(group))
@@ -410,7 +410,7 @@ public class SystemConfigController : BaseApiController
         [ResourceScopeExempt("The route names a config group and key, not a database-owned id; the header project is membership checked and UserManage is required in that scope.")]
     [RequirePermission(PermissionCodes.UserManage)]
     [Authorize(Policy = "CanManageUsers")]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> DeleteConfigValue(string group, string key, CancellationToken cancellationToken = default)
     {
         if (!IsConfigGroupEnabled(group))
@@ -442,7 +442,7 @@ public class SystemConfigController : BaseApiController
         [ResourceScopeExempt("Scope-wide reset with no resource id in the route; the header project is membership checked and UserManage is required in that scope.")]
     [RequirePermission(PermissionCodes.UserManage)]
     [Authorize(Policy = "CanManageUsers")]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> ResetToDefault(CancellationToken cancellationToken = default)
     {
         TryGetTenantId(out var tenantId);

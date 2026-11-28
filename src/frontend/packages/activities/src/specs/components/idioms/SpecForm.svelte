@@ -7,7 +7,8 @@
   import type { ComboboxOption } from '@sddp/ui';
   import { CollapsibleGroup } from '@sddp/shell';
   import { tick } from 'svelte';
-  import type { CreateSpecRequest, UpdateSpecRequest } from '../../types';
+  import type { CreateSpecRequest, SpecAcceptanceCondition, UpdateSpecRequest } from '../../types';
+  import AcceptanceConditionEditor from './AcceptanceConditionEditor.svelte';
   import GlossarySuggestionList from './GlossarySuggestionList.svelte';
   import type { GlossaryTermSummary } from '../../../glossary/types';
   import { autocomplete } from '../../../glossary/services/GlossaryService';
@@ -24,6 +25,8 @@
       outOfScope?: string;
       definitions?: string;
       acceptanceCriteria?: string;
+      acceptanceConditions?: SpecAcceptanceCondition[];
+      version?: string;
       owners?: string;
       reviewTrigger?: string;
       requirementId?: string;
@@ -72,6 +75,8 @@
   let outOfScope = $state('');
   let definitions = $state('');
   let acceptanceCriteria = $state('');
+  let acceptanceConditions = $state<SpecAcceptanceCondition[]>([]);
+  let criteriaInput = $state<HTMLTextAreaElement>();
   let ownerIds = $state<string[]>([]);
   let ownerComboValue = $state('');
   let reviewTrigger = $state('');
@@ -105,6 +110,10 @@
     outOfScope = initialData.outOfScope || '';
     definitions = initialData.definitions || '';
     acceptanceCriteria = initialData.acceptanceCriteria || '';
+    acceptanceConditions = (initialData.acceptanceConditions ?? []).map((condition) => ({
+      ...condition,
+      test: condition.test ? { ...condition.test } : undefined,
+    }));
     ownerIds = (initialData.owners || '')
       .split(',')
       .map((s) => s.trim())
@@ -312,6 +321,8 @@
   function handleSubmit(): void {
     if (!isValid || loading) return;
 
+    const markdown = acceptanceConditions.length ? acceptanceCriteria : acceptanceCriteria.trim();
+
     if (mode === 'create') {
       const data: CreateSpecRequest = {
         code: code.trim(),
@@ -322,7 +333,8 @@
         scope: scope.trim(),
         outOfScope: outOfScope.trim(),
         definitions: definitions.trim(),
-        acceptanceCriteria: acceptanceCriteria.trim(),
+        acceptanceCriteria: markdown,
+        acceptanceConditions,
         owners: owners.trim(),
         reviewTrigger: reviewTrigger.trim(),
       };
@@ -342,7 +354,9 @@
         scope: scope.trim(),
         outOfScope: outOfScope.trim(),
         definitions: definitions.trim(),
-        acceptanceCriteria: acceptanceCriteria.trim(),
+        acceptanceCriteria: markdown,
+        acceptanceConditions: initialData.version ? acceptanceConditions : undefined,
+        expectedVersion: initialData.version,
         owners: owners.trim(),
         reviewTrigger: reviewTrigger.trim(),
         requirementId: requirementId.trim() || undefined,
@@ -491,10 +505,18 @@
         label="Acceptance Criteria"
         required
         bind:value={acceptanceCriteria}
+        bind:element={criteriaInput}
         placeholder="Criteria to verify completion..."
         rows={3}
         hint="Measurable conditions that must be met for this spec to be considered complete"
       />
+      {#if mode === 'create' || initialData.version}
+        <AcceptanceConditionEditor
+          bind:conditions={acceptanceConditions}
+          markdown={acceptanceCriteria}
+          source={criteriaInput}
+        />
+      {/if}
     </div>
   </CollapsibleGroup>
 

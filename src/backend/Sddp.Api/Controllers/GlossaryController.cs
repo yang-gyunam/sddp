@@ -226,7 +226,7 @@ public class GlossaryController : BaseApiController
     [HttpPost]
         [ResourceScopeExempt("Creation endpoint: the term does not exist yet, so there is nothing to resolve a project from; the header project is the target and is membership-checked.")]
     [RequirePermission(PermissionCodes.GlossaryCreate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> CreateTerm(
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
         [FromHeader(Name = "X-Project-Id")] string? projectIdHeader,
@@ -264,7 +264,7 @@ public class GlossaryController : BaseApiController
     [HttpPut("{id}")]
         [ResourceScope<GlossaryTerm>("id")]
     [RequirePermission(PermissionCodes.GlossaryUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> UpdateTerm(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -305,7 +305,7 @@ public class GlossaryController : BaseApiController
     [HttpPost("{id}/approve")]
         [ResourceScope<GlossaryTerm>("id")]
     [RequirePermission(PermissionCodes.GlossaryUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> ApproveTerm(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -345,7 +345,7 @@ public class GlossaryController : BaseApiController
     [HttpPost("{id}/deprecate")]
         [ResourceScope<GlossaryTerm>("id")]
     [RequirePermission(PermissionCodes.GlossaryDeprecate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> DeprecateTerm(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -401,7 +401,7 @@ public class GlossaryController : BaseApiController
     [HttpPost("{id}/reactivate")]
         [ResourceScope<GlossaryTerm>("id")]
     [RequirePermission(PermissionCodes.GlossaryDeprecate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> ReactivateTerm(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -445,7 +445,7 @@ public class GlossaryController : BaseApiController
     [HttpDelete("{id}")]
         [ResourceScope<GlossaryTerm>("id")]
     [RequirePermission(PermissionCodes.GlossaryDeprecate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> DeleteTerm(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -576,7 +576,7 @@ public class GlossaryController : BaseApiController
     [HttpPost("{id}/related-terms")]
         [ResourceScope<GlossaryTerm>("id")]
     [RequirePermission(PermissionCodes.GlossaryUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> AddRelatedTerm(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -620,7 +620,7 @@ public class GlossaryController : BaseApiController
     [HttpPost("{id}/examples")]
         [ResourceScope<GlossaryTerm>("id")]
     [RequirePermission(PermissionCodes.GlossaryUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> AddUsageExample(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,

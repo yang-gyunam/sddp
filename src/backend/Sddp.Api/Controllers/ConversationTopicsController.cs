@@ -73,7 +73,7 @@ public class ConversationTopicsController : BaseApiController, IAsyncActionFilte
     [ResourceScope<Forum>("conversationId", OnNullProject = NullProjectPolicy.Tenant)]
     [RequirePermission(PermissionCodes.ConversationCreate)]
     [Authorize(Policy = "CanCreateConversation")]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> CreateTopic(
         string conversationId,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -153,7 +153,7 @@ public class ConversationTopicsController : BaseApiController, IAsyncActionFilte
     [HttpPut("{conversationId}/topics/{topicId}")]
     [ResourceScope<Topic>("topicId", Through = nameof(Topic.ForumId), ParentType = typeof(Forum), ParentRouteKey = "conversationId", OnNullProject = NullProjectPolicy.Tenant)]
     [RequirePermission(PermissionCodes.ConversationPost)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> UpdateTopic(
         string conversationId,
         string topicId,
@@ -195,7 +195,7 @@ public class ConversationTopicsController : BaseApiController, IAsyncActionFilte
     [ResourceScope<Topic>("topicId", Through = nameof(Topic.ForumId), ParentType = typeof(Forum), ParentRouteKey = "conversationId", OnNullProject = NullProjectPolicy.Tenant)]
     [RequirePermission(PermissionCodes.ConversationClose)]
     [Authorize(Policy = "CanCloseConversation")]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> CloseTopic(
         string conversationId,
         string topicId,
@@ -241,7 +241,7 @@ public class ConversationTopicsController : BaseApiController, IAsyncActionFilte
     [HttpPost("{conversationId}/topics/{topicId}/reopen")]
     [ResourceScope<Topic>("topicId", Through = nameof(Topic.ForumId), ParentType = typeof(Forum), ParentRouteKey = "conversationId", OnNullProject = NullProjectPolicy.Tenant)]
     [RequirePermission(PermissionCodes.ConversationClose)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> ReopenTopic(
         string conversationId,
         string topicId,
@@ -275,7 +275,7 @@ public class ConversationTopicsController : BaseApiController, IAsyncActionFilte
     [HttpPost("{conversationId}/topics/{topicId}/archive")]
     [ResourceScope<Topic>("topicId", Through = nameof(Topic.ForumId), ParentType = typeof(Forum), ParentRouteKey = "conversationId", OnNullProject = NullProjectPolicy.Tenant)]
     [RequirePermission(PermissionCodes.ConversationClose)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> ArchiveTopic(
         string conversationId,
         string topicId,
@@ -309,7 +309,7 @@ public class ConversationTopicsController : BaseApiController, IAsyncActionFilte
     [HttpPost("{conversationId}/topics/{topicId}/pin")]
     [ResourceScope<Topic>("topicId", Through = nameof(Topic.ForumId), ParentType = typeof(Forum), ParentRouteKey = "conversationId", OnNullProject = NullProjectPolicy.Tenant)]
     [RequirePermission(PermissionCodes.ConversationPost)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> ToggleTopicPin(
         string conversationId,
         string topicId,
@@ -337,7 +337,7 @@ public class ConversationTopicsController : BaseApiController, IAsyncActionFilte
     [HttpPost("{conversationId}/topics/{topicId}/lock")]
     [ResourceScope<Topic>("topicId", Through = nameof(Topic.ForumId), ParentType = typeof(Forum), ParentRouteKey = "conversationId", OnNullProject = NullProjectPolicy.Tenant)]
     [RequirePermission(PermissionCodes.ConversationClose)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> ToggleTopicLock(
         string conversationId,
         string topicId,
@@ -407,7 +407,7 @@ public class ConversationTopicsController : BaseApiController, IAsyncActionFilte
     [HttpPost("{conversationId}/topics/{topicId}/messages")]
     [ResourceScope<Topic>("topicId", Through = nameof(Topic.ForumId), ParentType = typeof(Forum), ParentRouteKey = "conversationId", OnNullProject = NullProjectPolicy.Tenant)]
     [RequirePermission(PermissionCodes.ConversationPost)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> PostTopicMessage(
         string conversationId,
         string topicId,

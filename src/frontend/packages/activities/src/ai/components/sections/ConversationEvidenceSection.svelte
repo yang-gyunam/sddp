@@ -1,20 +1,27 @@
 <script lang="ts">
+  import EditionSlot from '../../../edition/EditionSlot.svelte';
+  import { editionSlot } from '../../../edition/registry';
   import type { ConversationEvidenceContext } from '../../types/evidence.types';
   import { parseEvidenceReferences } from '../../utils/conversation-evidence';
   import ConversationEvidence from '../idioms/ConversationEvidence.svelte';
 
-  let { references, compactUnresolved = false }: ConversationEvidenceContext = $props();
+  let context: ConversationEvidenceContext = $props();
 </script>
 
-<ConversationEvidence
-  items={parseEvidenceReferences(references)}
-  {compactUnresolved}
-  canLoad={false}
-  visible={false}
-  selected={null}
-  source={null}
-  loading={false}
-  failed={false}
-  onselect={() => {}}
-  onclose={() => {}}
-/>
+<!-- Shared: the references as read-only items. The edition can open their sources. -->
+<EditionSlot load={editionSlot('ConversationEvidenceSection')} props={context}>
+  {#snippet fallback()}
+    <ConversationEvidence
+      items={parseEvidenceReferences(context.references)}
+      compactUnresolved={context.compactUnresolved ?? false}
+      canLoad={false}
+      visible={false}
+      selected={null}
+      source={null}
+      loading={false}
+      failed={false}
+      onselect={() => {}}
+      onclose={() => {}}
+    />
+  {/snippet}
+</EditionSlot>

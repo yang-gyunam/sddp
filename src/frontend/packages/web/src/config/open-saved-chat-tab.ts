@@ -1,7 +1,10 @@
+import { editionSlot } from '@sddp/activities/edition';
+
+/** Opens a saved AI chat link in a tab when the edition provides saved chats; otherwise declines. */
 export function openSavedChatTab(
-  _canonicalPath: string,
-  _canAccess: (projectId: string) => boolean,
-  _openAccessDeniedTab: (title: string, icon: string, path: string, menu: string, message: string) => void
+  canonicalPath: string,
+  canAccess: (projectId: string) => boolean,
+  openAccessDeniedTab: (title: string, icon: string, path: string, menu: string, message: string) => void
 ): boolean {
-  return false;
+  return editionSlot('openSavedChatTab')?.(canonicalPath, canAccess, openAccessDeniedTab) ?? false;
 }

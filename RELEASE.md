@@ -1,25 +1,27 @@
-# v0.8.0 (Free Edition)
+# v0.8.1 (Free Edition)
 
-## Git File Viewer
+## Specifications
 
-- Select a folder to see its immediate files and subfolders, with their type, size, ownership, and last Git author.
-- Open an owner's or author's profile from their avatar when SDDP can match the person to a profile.
-- Read the folder's full repository path next to its name.
+- Add structured acceptance conditions to a specification and check them during review.
+- Choose a rejection category and see the latest rejection on the specification.
+- A conflicting edit returns HTTP 409 so a newer revision is preserved.
 
-## Sound and read-aloud
+## Sessions and project access
 
-- Enable sound in Preferences and mute or unmute it from the status bar.
-- Play or stop read-aloud on supported content, including conversation messages, in browsers that provide speech synthesis.
+- Changing your password keeps your current session signed in and prevents other sessions from renewing.
+- An administrator password reset prevents the affected user's existing sessions from renewing.
+- Removing or deactivating a project member clears cached membership on the API instance that handled the change. Other API instances can retain cached membership until it expires, with a 30-second cache lifetime.
 
-## Monitoring high-volume reads
+## Conversations
 
-- The API records a warning when a user's successful Files, Artifact source content, Specs, Conversations, or project search reads cross a configured volume or request threshold.
-- Operators can route `SDDP_SENSITIVE_READ_THRESHOLD` from API logs to their alerting service. Event records contain aggregate counts and verified IDs.
+- Large conversation lists load with less work on the server.
+- The latest message time, direct message preview, and unread badge are calculated together.
+- Deleted messages no longer count toward unread badges in the starred list.
 
 ## Upgrade precautions
 
 - For a new installation, follow the [Docker quick start](docs/public-guide.md#quick-start-docker-only).
-- Upgrading from Free 0.7.0 requires no new database migration. Earlier installations must apply outstanding Free migrations through [V027](scripts/db/README.md#project-search) before starting the updated API.
-- Stop writers, back up the database and API files together, and rehearse on a restored copy. Follow the [upgrade guide](docs/public-guide.md#preserve-files-when-upgrading) and [safe restore procedure](docs/deploy/api-data.md#restore-a-backup-safely).
+- When upgrading from Free 0.8.0, stop writers, back up the database and API files together, and apply V030 and V032 in a single transaction before starting the updated API. Follow the [upgrade guide](docs/public-guide.md#upgrade-from-free-080).
+- Update the API and frontend together, check that `/health` returns 200, and sign in again once.
 
 See the [changelog](CHANGELOG.md) for details and the [Free edition guide](docs/public-guide.md#free-edition-support-scope) for edition scope.

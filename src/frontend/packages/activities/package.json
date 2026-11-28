@@ -22,6 +22,16 @@
       "types": "./dist/reset.d.ts",
       "default": "./dist/reset.js"
     },
+    "./edition": {
+      "svelte": "./dist/edition/index.js",
+      "types": "./dist/edition/index.d.ts",
+      "default": "./dist/edition/index.js"
+    },
+    "./*.pro": {
+      "svelte": "./dist/*.pro.js",
+      "types": "./dist/*.pro.d.ts",
+      "default": "./dist/*.pro.js"
+    },
     "./projects": {
       "svelte": "./dist/projects/index.js",
       "types": "./dist/projects/index.d.ts",
@@ -237,7 +247,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "svelte-package -i src -o dist",
+    "build": "node ../../scripts/check-emitted-declarations.mjs && svelte-package -i src -o dist",
     "type-check": "svelte-check --tsconfig ./tsconfig.json",
     "lint": "eslint src --ext .ts,.svelte",
     "lint:fix": "eslint src --ext .ts,.svelte --fix",

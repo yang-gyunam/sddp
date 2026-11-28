@@ -77,7 +77,7 @@ public class DirectMessagesController : BaseApiController
     [HttpPost("dm/{targetUserId}")]
     [ResourceScopeExempt("The route names the other participant, a User, which carries no project; the conversation may not exist yet.")]
     [RequirePermission(PermissionCodes.ConversationCreate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> GetOrCreateDirectMessage(
         string targetUserId,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -119,7 +119,7 @@ public class DirectMessagesController : BaseApiController
     [HttpPost("dm/invitations/{targetUserId}")]
     [ResourceScopeExempt("The route names the invited User, which carries no project, and no conversation exists to resolve from.")]
     [RequirePermission(PermissionCodes.ConversationCreate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> SendDirectMessageInvitation(
         string targetUserId,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -154,7 +154,7 @@ public class DirectMessagesController : BaseApiController
     [HttpPost("dm/invitations/{notificationId}/accept")]
     [ResourceScopeExempt("The route names a Notification, which carries no project; the handler accepts it only for its own recipient.")]
     [RequirePermission(PermissionCodes.ConversationCreate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> AcceptDirectMessageInvitation(
         string notificationId,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -185,7 +185,7 @@ public class DirectMessagesController : BaseApiController
     [HttpPost("dm/invitations/{notificationId}/reject")]
     [ResourceScopeExempt("The route names a Notification, which carries no project; the handler accepts it only for its own recipient.")]
     [RequirePermission(PermissionCodes.ConversationCreate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> RejectDirectMessageInvitation(
         string notificationId,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -216,7 +216,7 @@ public class DirectMessagesController : BaseApiController
     [HttpPost("dm/{id}/conclude")]
     [ResourceScope<DirectMessage>("id", OnNullProject = NullProjectPolicy.Personal)]
     [RequirePermission(PermissionCodes.ConversationClose)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> ConcludeDirectMessage(
         string id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -252,7 +252,7 @@ public class DirectMessagesController : BaseApiController
     [HttpPost("dm/{id}/reopen")]
     [ResourceScope<DirectMessage>("id", OnNullProject = NullProjectPolicy.Personal)]
     [RequirePermission(PermissionCodes.ConversationClose)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> ReopenDirectMessage(
         string id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -280,7 +280,7 @@ public class DirectMessagesController : BaseApiController
     [HttpPost("dm/{id}/archive")]
     [ResourceScope<DirectMessage>("id", OnNullProject = NullProjectPolicy.Personal)]
     [RequirePermission(PermissionCodes.ConversationClose)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> ArchiveDirectMessage(
         string id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,

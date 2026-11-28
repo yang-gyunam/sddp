@@ -148,7 +148,7 @@ public sealed class ScopedAuthorizationService : IScopedAuthorizationService
         RoleType roleType,
         GlobalUniqueId? projectId)
     {
-        if (roleType is RoleType.Admin)
+        if (roleType is RoleType.Admin or RoleType.AIAgent)
         {
             return !assignment.ProjectId.HasValue;
         }

@@ -23,7 +23,8 @@
     "lint:fix": "npm run lint:fix --workspaces --if-present",
     "format": "prettier --write \"packages/*/src/**/*.{ts,svelte,css,html}\"",
     "format:check": "prettier --check \"packages/*/src/**/*.{ts,svelte,css,html}\"",
-    "type-check": "npm run type-check --workspaces --if-present"
+    "type-check": "npm run type-check --workspaces --if-present",
+    "check:declarations": "node scripts/check-emitted-declarations.mjs"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^6.2.4",

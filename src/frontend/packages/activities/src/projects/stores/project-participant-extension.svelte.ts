@@ -1,3 +1,5 @@
+import { editionSlot } from '../../edition/registry';
+
 export interface ExtensionMember {
   id: string;
   displayName: string;
@@ -12,15 +14,15 @@ export interface ExtensionMember {
   };
 }
 
-interface ParticipantScope {
+export interface ParticipantScope {
   tenantId: string;
   projectId: string;
   conversationId: string;
   userId: string;
 }
 
-/** Free edition has no additional project participant provider. */
-export function createProjectParticipantExtension(_scope: () => ParticipantScope) {
+/** The shared behaviour: no participants beyond the project's people. */
+export function createSharedParticipantExtension(_scope: () => ParticipantScope) {
   return {
     get participants(): ExtensionMember[] {
       return [];
@@ -48,4 +50,10 @@ export function createProjectParticipantExtension(_scope: () => ParticipantScope
       return false;
     },
   };
+}
+
+export type ProjectParticipantExtension = ReturnType<typeof createSharedParticipantExtension>;
+
+export function createProjectParticipantExtension(scope: () => ParticipantScope): ProjectParticipantExtension {
+  return editionSlot('createProjectParticipantExtension')?.(scope) ?? createSharedParticipantExtension(scope);
 }

@@ -16,8 +16,12 @@ public sealed record CreateSpecNewVersionCommand(
     GlobalUniqueId TenantId,
     GlobalUniqueId ProjectId,
     GlobalUniqueId SpecId,
-    GlobalUniqueId UserId) : ICommand<SpecDetailDto?>, IAuditableRequest<SpecDetailDto?>
+    GlobalUniqueId UserId) : ICommand<SpecDetailDto?>, IAuditableRequest<SpecDetailDto?>, IReindexesSpecs<SpecDetailDto?>
 {
+    // The expired Spec's chunks are cleared and the new version is indexed under its new id.
+    public IReadOnlyList<Guid> GetReindexedSpecIds(SpecDetailDto? response) =>
+        response is null ? [] : [SpecId.ToGuid(), Guid.Parse(response.Id)];
+
     public AuditLogRequest? AuditLog { get; set; }
     public AuditLogRequest? GetAuditLogRequest(SpecDetailDto? response) => AuditLog;
 }
@@ -64,7 +68,8 @@ public sealed class CreateSpecNewVersionCommandHandler : IRequestHandler<CreateS
             existingSpec.Owners.ToNullableCsv(),
             existingSpec.ReviewTrigger,
             existingSpec.RequirementId,
-            existingSpec.BornFromConversationId);
+            existingSpec.BornFromConversationId,
+            SpecAcceptanceConditions.Read(existingSpec.AcceptanceConditionsJson));
 
         newSpec.SetSupersedesSpec(existingSpec.Id);
         newSpec.SetCreatedBy(request.UserId);

@@ -23,7 +23,7 @@ public sealed class StatisticsController(WeeklyStatistics statistics) : BaseApiC
     public sealed record Consent(bool Enabled, string? Recipient, int? RetentionDays);
 
     [HttpPut("consent")]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     [RequirePermission(PermissionCodes.UserManage)]
     [ResourceScopeExempt("Tenant-wide sharing is controlled by a tenant administrator in tenant-only scope.")]
     public async Task<IActionResult> Set([FromBody] Consent consent, CancellationToken ct)

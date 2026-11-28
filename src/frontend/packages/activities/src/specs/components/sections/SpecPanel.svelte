@@ -16,6 +16,7 @@
     SpecStatus,
     CreateSpecRequest,
     UpdateSpecRequest,
+    RejectRequest,
   } from '../../types';
   import { createSpecService } from '../../services';
   import { createRequirementService } from '../../../requirements/services/RequirementService';
@@ -274,17 +275,26 @@
     }
   }
 
-  async function handleReject(reason?: string): Promise<void> {
-    if (!storeState?.currentSpec) return;
+  async function handleReject(request: RejectRequest): Promise<boolean> {
+    const selected = storeState?.currentSpec;
+    if (!selected) return false;
 
     try {
-      const updated = await specService.rejectSpec(storeState.currentSpec.id, { reason });
-      updateSpecInList(updated.id, { status: updated.status });
-      const detail = await specService.getSpecById(updated.id);
-      setCurrentSpec(detail);
+      const updated = await specService.rejectSpec(selected.id, request);
+      updateSpecInList(updated.id, { status: updated.status, version: updated.version });
+      if (storeState?.currentSpec?.id === updated.id) setCurrentSpec({ ...selected, ...updated });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to reject spec');
+      return false;
     }
+
+    try {
+      const detail = await specService.getSpecById(selected.id);
+      if (storeState?.currentSpec?.id === detail.id) setCurrentSpec(detail);
+    } catch {
+      toast.error('Spec rejected. Reload its details to see the rejection.');
+    }
+    return true;
   }
 
   async function handleLock(): Promise<void> {
@@ -597,6 +607,8 @@
             outOfScope: storeState.currentSpec.outOfScope,
             definitions: storeState.currentSpec.definitions,
             acceptanceCriteria: storeState.currentSpec.acceptanceCriteria,
+            acceptanceConditions: storeState.currentSpec.acceptanceConditions,
+            version: storeState.currentSpec.version,
             owners: storeState.currentSpec.owners,
             reviewTrigger: storeState.currentSpec.reviewTrigger,
             requirementId: storeState.currentSpec.requirementId ?? undefined,

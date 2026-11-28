@@ -50,7 +50,7 @@ Approval and locking are separate steps. Once a spec is locked, changes follow t
 
 Drew Breunig argued in [The Spec-Driven Development Triangle](https://www.dbreunig.com/2026/03/04/the-spec-driven-development-triangle.html) that Spec, Test, and Code should form a circular feedback loop. Implementation improves the specification, the specification improves the tests, and the tests improve the code — a triangle.
 
-SDDP adds one more vertex to this long-term design: **Conversation**. The diagram describes the intended feedback loop, not an automatic code-generation or rule-analysis feature of the free edition.
+SDDP adds one more vertex to this long-term design: **Conversation**. The diagram describes the intended feedback loop, not an automatic code-generation or rule-analysis feature of the Free edition.
 
 ```
     Conversation
@@ -68,7 +68,7 @@ Requirements emerge from conversations, requirements are refined into specs, and
 
 ![SDDP Square: Conversation → Requirement → Spec → Code](assets/intro/05-sddp-square.gif)
 
-## What the free edition provides
+## What the Free edition provides
 
 The public application records conversations, requirements, specs, relationships and artifact
 status. Approval and locking are explicit workflow steps. Artifact content-hash verification

@@ -12,6 +12,11 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./*.pro": {
+      "svelte": "./dist/*.pro.js",
+      "types": "./dist/*.pro.d.ts",
+      "default": "./dist/*.pro.js"
+    },
     "./status": {
       "svelte": "./dist/status.js",
       "types": "./dist/status.d.ts",
@@ -82,7 +87,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "svelte-package -i src -o dist",
+    "build": "node ../../scripts/check-emitted-declarations.mjs && svelte-package -i src -o dist",
     "type-check": "svelte-check --tsconfig ./tsconfig.json",
     "lint": "eslint src --ext .ts,.svelte",
     "lint:fix": "eslint src --ext .ts,.svelte --fix",

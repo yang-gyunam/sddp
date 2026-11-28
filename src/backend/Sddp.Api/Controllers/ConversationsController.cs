@@ -230,7 +230,7 @@ public class ConversationsController : BaseApiController
     [ResourceScopeExempt("Creation endpoint: the conversation does not exist yet, so no owning project can be read from it.")]
     [RequirePermission(PermissionCodes.ConversationCreate)]
     [Authorize(Policy = "CanCreateConversation")]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> CreateConversation(
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
         [FromHeader(Name = "X-Project-Id")] string? projectIdHeader,
@@ -341,7 +341,7 @@ public class ConversationsController : BaseApiController
     [HttpPost("{conversationId}/members")]
     [ResourceScope<Conversation>("conversationId", OnNullProject = NullProjectPolicy.Tenant)]
     [RequirePermission(PermissionCodes.ConversationPost)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> AddConversationMembers(
         string conversationId,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -426,7 +426,7 @@ public class ConversationsController : BaseApiController
     [HttpDelete("{conversationId}/members/{targetUserId}")]
     [ResourceScope<Conversation>("conversationId", OnNullProject = NullProjectPolicy.Tenant)]
     [RequirePermission(PermissionCodes.ConversationPost)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> RemoveConversationMember(
         string conversationId,
         string targetUserId,
@@ -503,7 +503,7 @@ public class ConversationsController : BaseApiController
     [HttpPost("{conversationId}/star")]
     [ResourceScope<Conversation>("conversationId", OnNullProject = NullProjectPolicy.Tenant)]
     [RequirePermission(PermissionCodes.ConversationPost)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> ToggleStarred(
         string conversationId,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -538,7 +538,7 @@ public class ConversationsController : BaseApiController
     [HttpPost("{conversationId}/mute")]
     [ResourceScope<Conversation>("conversationId", OnNullProject = NullProjectPolicy.Tenant)]
     [RequirePermission(PermissionCodes.ConversationPost)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> ToggleMuted(
         string conversationId,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -573,7 +573,7 @@ public class ConversationsController : BaseApiController
     [HttpPost("{conversationId}/read")]
     [ResourceScope<Conversation>("conversationId", OnNullProject = NullProjectPolicy.Tenant)]
     [RequirePermission(PermissionCodes.ConversationPost)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> MarkAsRead(
         string conversationId,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,

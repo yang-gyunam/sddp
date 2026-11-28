@@ -40,6 +40,7 @@ public class RedisRefreshTokenStore : IRefreshTokenStore
         end
         redis.call('HSET', KEYS[1], 'absexp', ARGV[3], 'sldexp', '-1', 'data', ARGV[1] .. '|' .. generation)
         if ARGV[5] ~= '' then redis.call('HSET', KEYS[1], 'tenant', ARGV[5]) end
+        if ARGV[6] ~= '' then redis.call('HSET', KEYS[1], 'credential', ARGV[6]) end
         redis.call('PEXPIRE', KEYS[1], ARGV[4])
         return 1
         """;
@@ -53,19 +54,23 @@ public class RedisRefreshTokenStore : IRefreshTokenStore
         if redis.call('EXISTS', KEYS[3]) == 1 then return 0 end
         redis.call('HSET', KEYS[3], 'absexp', ARGV[2], 'sldexp', '-1', 'data', value)
         if tenant then redis.call('HSET', KEYS[3], 'tenant', tenant) end
+        local credential = redis.call('HGET', KEYS[1], 'credential')
+        if credential then redis.call('HSET', KEYS[3], 'credential', credential) end
         redis.call('PEXPIRE', KEYS[3], ARGV[3])
         redis.call('DEL', KEYS[1])
         return 1
         """;
 
-    public async Task StoreAsync(GlobalUniqueId userId, string refreshToken, TimeSpan ttl, CancellationToken cancellationToken = default, GlobalUniqueId? tenantId = null)
+    public async Task StoreAsync(GlobalUniqueId userId, string refreshToken, TimeSpan ttl, CancellationToken cancellationToken = default,
+        GlobalUniqueId? tenantId = null, string? credentialStamp = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(refreshToken);
         var (expiresAt, milliseconds) = Expiration(ttl);
         cancellationToken.ThrowIfCancellationRequested();
         var result = await _redis.GetDatabase().ScriptEvaluateAsync(StoreScript,
             new RedisKey[] { _instanceName + BuildKey(refreshToken), _instanceName + BuildUserGenerationKey(userId) },
-            new RedisValue[] { userId.ToString(), Guid.NewGuid().ToString("N"), expiresAt, milliseconds, tenantId?.ToString() ?? string.Empty });
+            new RedisValue[] { userId.ToString(), Guid.NewGuid().ToString("N"), expiresAt, milliseconds, tenantId?.ToString() ?? string.Empty,
+                credentialStamp ?? string.Empty });
         if ((int)result != 1) throw new InvalidOperationException("Refresh token already exists");
     }
 
@@ -116,9 +121,11 @@ public class RedisRefreshTokenStore : IRefreshTokenStore
     {
         var userId = await GetUserIdAsync(refreshToken, cancellationToken);
         if (userId is null) return null;
-        var tenant = await _redis.GetDatabase().HashGetAsync(_instanceName + BuildKey(refreshToken), "tenant");
-        return GlobalUniqueId.TryParse(tenant.ToString(), out var tenantId) && tenantId != GlobalUniqueId.Empty
-            ? new RefreshTokenSession(userId.Value, tenantId) : null;
+        var fields = await _redis.GetDatabase().HashGetAsync(_instanceName + BuildKey(refreshToken),
+            new RedisValue[] { "tenant", "credential" });
+        var credential = fields[1].IsNullOrEmpty ? null : fields[1].ToString();
+        return GlobalUniqueId.TryParse(fields[0].ToString(), out var tenantId) && tenantId != GlobalUniqueId.Empty
+            ? new RefreshTokenSession(userId.Value, tenantId, credential) : null;
     }
 
     public async Task<GlobalUniqueId?> ConsumeAsync(

@@ -46,6 +46,7 @@
     deleteSpec,
     submitForReview,
     approveSpec,
+    rejectSpec,
     lockSpec,
     updateSpec,
     createSpec,
@@ -65,6 +66,7 @@
     UpdateSpecRequest,
     SignOffSummary,
     SignOffRequest,
+    RejectRequest,
   } from '../../../specs/types';
   import { SPEC_STATUS_STYLES } from '../../../specs/types';
   import { TraceGraphSection } from '../../../relationship/components/sections';
@@ -667,6 +669,31 @@
     }
   }
 
+  async function handleReject(request: RejectRequest): Promise<boolean> {
+    const id = selectedSpec?.id;
+    const tenant = getAuthState().user?.tenantId;
+    if (!id || !tenant) return false;
+
+    try {
+      const updated = await rejectSpec(tenant, projectId, id, request);
+      if (selectedSpec?.id === id) selectedSpec = { ...selectedSpec, ...updated };
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to reject spec');
+      return false;
+    }
+
+    if (selectedSpecId === id) {
+      try {
+        const detail = await getSpecById(tenant, projectId, id);
+        if (selectedSpecId === id) selectedSpec = detail;
+      } catch {
+        toast.error('Spec rejected. Reload its details to see the rejection.');
+      }
+    }
+    await loadSpecs();
+    return true;
+  }
+
   async function handleSignOff(request: SignOffRequest): Promise<void> {
     if (!selectedSpec) return;
     try {
@@ -1150,6 +1177,7 @@
               onEdit={handleEditSpec}
               onClose={handleCloseSpec}
               onTransition={handleTransition}
+              onReject={handleReject}
               onNewVersion={handleCreateNewVersion}
               onSignOff={handleSignOff}
               signOffSummary={signOffSummary ?? undefined}

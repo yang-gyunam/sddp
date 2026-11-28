@@ -6,6 +6,7 @@ using Sddp.Abstractions.Constants;
 using Sddp.Abstractions.DTOs;
 using Sddp.Abstractions.Enums;
 using Sddp.Abstractions.ValueObjects;
+using Sddp.Api.Security;
 using Sddp.Api.Authorization;
 using Sddp.Api.Constants;
 using Sddp.Domain.Entities;
@@ -26,15 +27,18 @@ public class ProjectsController : BaseApiController
     private readonly ISender _sender;
     private readonly IMemoryCache _cache;
     private readonly IScopedAuthorizationService _authorizationService;
+    private readonly SystemRoleCatalog _roles;
 
     public ProjectsController(
         ISender sender,
         IMemoryCache cache,
-        IScopedAuthorizationService authorizationService)
+        IScopedAuthorizationService authorizationService,
+        SystemRoleCatalog roles)
     {
         _sender = sender;
         _cache = cache;
         _authorizationService = authorizationService;
+        _roles = roles;
     }
 
     /// <summary>Gets current user's capabilities for this project.</summary>
@@ -55,8 +59,9 @@ public class ProjectsController : BaseApiController
         if (!GlobalUniqueId.TryParse(id, out var projectId))
             return BadRequest(ApiResponse<object>.Fail(ApiErrorCodes.Validation.InvalidId, "Invalid project ID format"));
         var permissions = await _authorizationService.GetPermissionsAsync(userId, tenantId, projectId, cancellationToken);
-        var canWrite = !await _authorizationService.HasAnyRoleAsync(
-            userId, tenantId, projectId, Array.Empty<RoleType>(), cancellationToken);
+        // Only an AI agent is read-only; without that role in the catalog there is nothing to look up.
+        var canWrite = !_roles.Contains(RoleType.AIAgent) || !await _authorizationService.HasAnyRoleAsync(
+            userId, tenantId, projectId, [RoleType.AIAgent], cancellationToken);
         return Ok(ApiResponse<ProjectCapabilitiesDto>.Ok(new(
             tenantId.ToString(), projectId.ToString(), permissions, canWrite)));
     }
@@ -110,7 +115,7 @@ public class ProjectsController : BaseApiController
     [HttpPost]
     [ResourceScopeExempt("Creation endpoint: the project does not exist yet, so there is nothing to resolve.")]
     [RequirePermission(PermissionCodes.ProjectCreate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> CreateProject(
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
         [FromBody] CreateProjectDto dto,
@@ -260,7 +265,7 @@ public class ProjectsController : BaseApiController
     [HttpPut("{id}")]
     [ResourceScope<Project>("id")]
     [RequirePermission(PermissionCodes.ProjectUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> UpdateProject(
         string id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -337,7 +342,7 @@ public class ProjectsController : BaseApiController
     [ResourceScope<Project>("id")]
     [RequirePermission(PermissionCodes.RoleAssign)]
     [Authorize(Policy = "CanManageProjectMembers")]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> AddProjectMember(
         string id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -374,8 +379,7 @@ public class ProjectsController : BaseApiController
             new AddProjectMemberCommand(tenantId, projectId, targetUserId, dto.Role, requestUserId),
             cancellationToken);
 
-        // Invalidate membership cache
-        _cache.Remove($"project-membership:{(Guid)targetUserId}:{(Guid)projectId}");
+        ProjectMembershipCache.Grant(_cache, targetUserId, projectId);
 
         return CreatedResponse($"/api/projects/{id}/members/{dto.UserId}", result);
     }
@@ -388,7 +392,7 @@ public class ProjectsController : BaseApiController
     [ResourceScope<Project>("id")]
     [RequirePermission(PermissionCodes.RoleAssign)]
     [Authorize(Policy = "CanManageProjectMembers")]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> DeactivateProjectMember(
         string id,
         string userId,
@@ -425,8 +429,7 @@ public class ProjectsController : BaseApiController
             new DeactivateProjectMemberCommand(tenantId, projectId, targetUserId, requestUserId),
             cancellationToken);
 
-        // Invalidate membership cache
-        _cache.Remove($"project-membership:{(Guid)targetUserId}:{(Guid)projectId}");
+        ProjectMembershipCache.Revoke(_cache, targetUserId, projectId);
 
         return Ok(ApiResponse<object>.Ok(null!));
     }
@@ -439,7 +442,7 @@ public class ProjectsController : BaseApiController
     [ResourceScope<Project>("id")]
     [RequirePermission(PermissionCodes.RoleAssign)]
     [Authorize(Policy = "CanManageProjectMembers")]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> RemoveProjectMember(
         string id,
         string userId,
@@ -476,8 +479,7 @@ public class ProjectsController : BaseApiController
             new RemoveProjectMemberCommand(tenantId, projectId, targetUserId, requestUserId),
             cancellationToken);
 
-        // Invalidate membership cache
-        _cache.Remove($"project-membership:{(Guid)targetUserId}:{(Guid)projectId}");
+        ProjectMembershipCache.Revoke(_cache, targetUserId, projectId);
 
         return Ok(ApiResponse<object>.Ok(null!));
     }
@@ -494,7 +496,7 @@ public class ProjectsController : BaseApiController
     [ResourceScope<Project>("id")]
     [RequirePermission(PermissionCodes.ProjectUpdate)]
     [Authorize(Policy = "CanManageProjectMembers")]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> InitializeProject(
         string id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -528,7 +530,7 @@ public class ProjectsController : BaseApiController
     [ResourceScope<Project>("id")]
     [RequirePermission(PermissionCodes.ProjectUpdate)]
     [Authorize(Policy = "CanManageProjectMembers")]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> ConcludeProject(
         string id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -563,7 +565,7 @@ public class ProjectsController : BaseApiController
     [ResourceScope<Project>("id")]
     [RequirePermission(PermissionCodes.ProjectUpdate)]
     [Authorize(Policy = "CanManageProjectMembers")]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> ReopenProject(
         string id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -598,7 +600,7 @@ public class ProjectsController : BaseApiController
     [ResourceScope<Project>("id")]
     [RequirePermission(PermissionCodes.ProjectUpdate)]
     [Authorize(Policy = "CanManageProjectMembers")]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> ArchiveProject(
         string id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,

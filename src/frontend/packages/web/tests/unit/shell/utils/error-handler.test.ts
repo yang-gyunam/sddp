@@ -44,6 +44,7 @@ import {
   reportError,
   reportWarning,
   showProblemsPanel,
+  setErrorReporter,
 } from '@sddp/shell/utils/error-handler';
 import { problems } from '@sddp/shell/stores/panel-content.store';
 import { panel } from '@sddp/shell/stores/panel.store';
@@ -102,5 +103,45 @@ describe('error-handler', () => {
     showProblemsPanel();
     expect(panel.show).toHaveBeenCalled();
     expect(panel.setActiveTab).toHaveBeenCalledWith('problems');
+  });
+
+  describe('setErrorReporter', () => {
+    afterEach(() => setErrorReporter(undefined));
+
+    it('sends uncaught errors and rejections to the edition reporter', () => {
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const reporter = vi.fn();
+      setErrorReporter(reporter);
+      initErrorHandler();
+
+      const error = new TypeError('Broken');
+      mockWindow.dispatchEvent({ type: 'error', message: 'Broken', error, filename: 'app.ts' });
+      mockWindow.dispatchEvent({ type: 'unhandledrejection', reason: 'Later' });
+
+      expect(reporter).toHaveBeenCalledTimes(2);
+      expect(reporter).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ errorType: 'TypeError', message: 'Broken' }),
+      );
+      expect(reporter).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ errorType: 'UNHANDLED_REJECTION' }),
+      );
+      consoleSpy.mockRestore();
+    });
+
+    it('keeps errors in the browser when no reporter is set', () => {
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const reporter = vi.fn();
+      setErrorReporter(reporter);
+      setErrorReporter(undefined);
+      initErrorHandler();
+
+      mockWindow.dispatchEvent({ type: 'error', message: 'Local', error: new Error('Local') });
+
+      expect(reporter).not.toHaveBeenCalled();
+      expect(problems.addProblem).toHaveBeenCalled();
+      consoleSpy.mockRestore();
+    });
   });
 });

@@ -57,7 +57,7 @@ public class ProjectSnapshotsController : BaseApiController
     [HttpPost]
     [ResourceScope<Project>("projectId")]
     [RequirePermission(PermissionCodes.ProjectUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> CreateSnapshot(
         string projectId,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -91,7 +91,7 @@ public class ProjectSnapshotsController : BaseApiController
     [HttpPost("{snapshotId}/restore")]
     [ResourceScope<Project>("projectId")]
     [RequirePermission(PermissionCodes.ProjectUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> RestoreSnapshot(
         string projectId,
         string snapshotId,
@@ -128,7 +128,7 @@ public class ProjectSnapshotsController : BaseApiController
     [HttpDelete("{snapshotId}")]
     [ResourceScope<Project>("projectId")]
     [RequirePermission(PermissionCodes.ProjectUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> DeleteSnapshot(
         string projectId,
         string snapshotId,

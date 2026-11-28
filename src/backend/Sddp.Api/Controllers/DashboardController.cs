@@ -173,7 +173,7 @@ public class DashboardController : BaseApiController
     [HttpPatch("my/notifications/{id}/read")]
         [ResourceScopeExempt("Notification carries no owning project; the handler accepts the id only when tenant and recipient both match the caller.")]
     [MutationAuthorizationExempt("A user may update only their own notification read state.")]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> MarkNotificationRead(
         [FromRoute] string id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -214,7 +214,7 @@ public class DashboardController : BaseApiController
     [HttpPatch("my/notifications/read-all")]
         [ResourceScopeExempt("Bulk update restricted to the caller's own notifications; no resource id appears in the route.")]
     [MutationAuthorizationExempt("A user may update only their own notification read state.")]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> MarkAllNotificationsRead(
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
         CancellationToken cancellationToken = default)

@@ -1,3 +1,4 @@
+using Sddp.Abstractions.DTOs;
 using FluentValidation;
 using Sddp.Abstractions.Enums;
 using Sddp.Abstractions.ValueObjects;
@@ -100,6 +101,14 @@ public sealed class RejectSpecCommandValidator : AbstractValidator<RejectSpecCom
         RuleFor(x => x.ProjectId).Must(NotEmptyId).WithMessage("ProjectId is required.");
         RuleFor(x => x.SpecId).Must(NotEmptyId).WithMessage("SpecId is required.");
         RuleFor(x => x.UserId).Must(NotEmptyId).WithMessage("UserId is required.");
+        When(x => x.Category is not null, () =>
+        {
+            RuleFor(x => x.Category)
+                .Must(value => value is SpecReviewRejectionDto.CriteriaChange or SpecReviewRejectionDto.ImplementationChange)
+                .WithMessage("Select a supported rejection category.");
+            RuleFor(x => x.Reason).NotEmpty().MaximumLength(2000);
+            RuleFor(x => x.ExpectedVersion).NotEmpty().MaximumLength(50);
+        });
     }
 
     private static bool NotEmptyId(GlobalUniqueId id) => !id.IsEmpty;

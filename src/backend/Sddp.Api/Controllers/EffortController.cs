@@ -70,7 +70,7 @@ public class EffortController : BaseApiController
     [HttpPost("allocations")]
     [ResourceScope<Project>("projectId")]
     [RequirePermission(PermissionCodes.ProjectUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> UpsertAllocation(
         Guid projectId,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -104,7 +104,7 @@ public class EffortController : BaseApiController
     [HttpPost("allocations/bulk")]
     [ResourceScope<Project>("projectId")]
     [RequirePermission(PermissionCodes.ProjectUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> BulkUpsertAllocations(
         Guid projectId,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -138,7 +138,7 @@ public class EffortController : BaseApiController
     [HttpDelete("allocations/{allocationId}")]
     [ResourceScope<EffortAllocation>("allocationId")]
     [RequirePermission(PermissionCodes.ProjectUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> DeleteAllocation(
         Guid projectId,
         Guid allocationId,
@@ -207,7 +207,7 @@ public class EffortController : BaseApiController
     [HttpPost("worklogs")]
     [ResourceScope<Project>("projectId")]
     [RequirePermission(PermissionCodes.TaskUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> CreateWorklog(
         Guid projectId,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -234,7 +234,7 @@ public class EffortController : BaseApiController
     [HttpPut("worklogs/{worklogId}")]
     [ResourceScope<Worklog>("worklogId")]
     [RequirePermission(PermissionCodes.TaskUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> UpdateWorklog(
         Guid projectId,
         Guid worklogId,
@@ -268,7 +268,7 @@ public class EffortController : BaseApiController
     [HttpDelete("worklogs/{worklogId}")]
     [ResourceScope<Worklog>("worklogId")]
     [RequirePermission(PermissionCodes.TaskUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> DeleteWorklog(
         Guid projectId,
         Guid worklogId,
@@ -334,7 +334,7 @@ public class EffortController : BaseApiController
     [HttpPost("working-days")]
     [ResourceScope<Project>("projectId")]
     [RequirePermission(PermissionCodes.ProjectUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> SetWorkingDay(
         Guid projectId,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -368,7 +368,7 @@ public class EffortController : BaseApiController
     [HttpPost("working-days/bulk")]
     [ResourceScope<Project>("projectId")]
     [RequirePermission(PermissionCodes.ProjectUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> BulkSetWorkingDays(
         Guid projectId,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,

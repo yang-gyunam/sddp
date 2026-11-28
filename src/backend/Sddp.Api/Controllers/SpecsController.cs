@@ -150,7 +150,7 @@ public class SpecsController : BaseApiController
     [HttpPost]
     [ResourceScopeExempt("Creation endpoint: the spec does not exist yet, so there is no owning project to resolve from.")]
     [RequirePermission(PermissionCodes.SpecCreate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> CreateSpec(
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
         [FromHeader(Name = "X-Project-Id")] string? projectIdHeader,
@@ -188,7 +188,7 @@ public class SpecsController : BaseApiController
     [HttpPut("{id}")]
     [ResourceScope<Spec>("id")]
     [RequirePermission(PermissionCodes.SpecUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> UpdateSpec(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -229,7 +229,7 @@ public class SpecsController : BaseApiController
     [HttpPatch("{id}/status")]
     [ResourceScope<Spec>("id")]
     [RequirePermission(PermissionCodes.SpecLock)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> TransitionStatus(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -271,7 +271,7 @@ public class SpecsController : BaseApiController
     [HttpPost("{id}/submit-review")]
     [ResourceScope<Spec>("id")]
     [RequirePermission(PermissionCodes.SpecUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> SubmitForReview(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -311,7 +311,7 @@ public class SpecsController : BaseApiController
     [HttpPost("{id}/approve")]
     [ResourceScope<Spec>("id")]
     [RequirePermission(PermissionCodes.SpecApprove)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> ApproveSpec(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -351,7 +351,7 @@ public class SpecsController : BaseApiController
     [HttpPost("{id}/reject")]
     [ResourceScope<Spec>("id")]
     [RequirePermission(PermissionCodes.SpecApprove)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> RejectSpec(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -379,7 +379,7 @@ public class SpecsController : BaseApiController
 
         var specId = GlobalUniqueId.FromGuid(id);
 
-        var result = await _sender.Send(new RejectSpecCommand(tenantId, projectId, specId, userId, dto?.Reason), cancellationToken);
+        var result = await _sender.Send(new RejectSpecCommand(tenantId, projectId, specId, userId, dto?.Reason, dto?.Category, dto?.ExpectedVersion), cancellationToken);
 
         if (result is null)
         {
@@ -392,7 +392,7 @@ public class SpecsController : BaseApiController
     [HttpPost("{id}/lock")]
     [ResourceScope<Spec>("id")]
     [RequirePermission(PermissionCodes.SpecLock)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> LockSpec(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -432,7 +432,7 @@ public class SpecsController : BaseApiController
     [HttpDelete("{id}")]
     [ResourceScope<Spec>("id")]
     [RequirePermission(PermissionCodes.SpecDelete)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> DeleteSpec(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -466,7 +466,7 @@ public class SpecsController : BaseApiController
     [HttpPut("{id}/activate")]
     [ResourceScope<Spec>("id")]
     [RequirePermission(PermissionCodes.SpecUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> ActivateSpec(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -526,7 +526,7 @@ public class SpecsController : BaseApiController
     [HttpPost("{id}/sign-off")]
     [ResourceScope<Spec>("id")]
     [RequirePermission(PermissionCodes.SpecApprove)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> SubmitSignOff(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -587,7 +587,7 @@ public class SpecsController : BaseApiController
     [HttpPost("{id}/link-requirement")]
     [ResourceScope<Spec>("id")]
     [RequirePermission(PermissionCodes.SpecUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> LinkRequirement(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -633,7 +633,7 @@ public class SpecsController : BaseApiController
     [HttpDelete("{id}/link-requirement")]
     [ResourceScope<Spec>("id")]
     [RequirePermission(PermissionCodes.SpecUpdate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> UnlinkRequirement(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
@@ -673,7 +673,7 @@ public class SpecsController : BaseApiController
     [HttpPost("{id}/new-version")]
     [ResourceScope<Spec>("id")]
     [RequirePermission(PermissionCodes.SpecCreate)]
-    [Authorize]
+    [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> CreateNewVersion(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,

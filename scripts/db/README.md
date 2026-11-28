@@ -140,3 +140,21 @@ GRANT SELECT, INSERT, UPDATE ON public.project_search_file_heads TO :"app_role";
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.project_search_files TO :"app_role";
 SQL
 ```
+
+## Specification acceptance conditions and review rejection
+
+Starting with Free 0.8.1, specifications store structured acceptance conditions
+and the most recent review rejection. For an existing installation, apply V030
+and V032 as the migration owner before starting the updated API. Both add one
+nullable column to `specs` and can run on a database that already has it. New
+installations create the columns during provisioning.
+
+```sh
+psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 --single-transaction \
+  -f scripts/db/migrations/V030__spec_acceptance_conditions.sql \
+  -f scripts/db/migrations/V032__spec_review_rejection.sql
+```
+
+Until both columns exist, `/health` returns HTTP 503 and `database_readiness`
+names the missing migration. R030 and R032 are no-op rollback markers: an older
+API ignores the columns, and the saved values stay in place for a later upgrade.

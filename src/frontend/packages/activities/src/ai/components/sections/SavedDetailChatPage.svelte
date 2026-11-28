@@ -1,3 +1,12 @@
 <script lang="ts">
-  let { projectId: _projectId, chatKey: _chatKey }: { projectId: string; chatKey: string } = $props();
+  import { editionSlot } from '../../../edition/registry';
+
+  let { projectId, chatKey }: { projectId: string; chatKey: string } = $props();
+  const load = editionSlot('SavedDetailChatPage');
 </script>
+
+{#if load}
+  {#await load() then { default: Page }}
+    <Page {projectId} {chatKey} />
+  {/await}
+{/if}

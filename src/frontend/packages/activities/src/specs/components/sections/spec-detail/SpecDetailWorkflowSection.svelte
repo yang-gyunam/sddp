@@ -1,12 +1,19 @@
 <!-- Section: SpecDetailWorkflowSection — Specs > SpecDetailView -->
 <script lang="ts">
   import { Button, Icon, Spinner, Textarea } from '@sddp/ui';
-  import { CollapsibleGroup } from '@sddp/shell';
+  import { CollapsibleGroup, formatDateTime } from '@sddp/shell';
   import DetailField from '../../../../shared/components/idioms/DetailField.svelte';
   import WorkflowStepper from '../../../../workflow/components/idioms/WorkflowStepper.svelte';
   import WorkflowTransitionButton from '../../../../workflow/components/idioms/WorkflowTransitionButton.svelte';
-  import type { SignOffSummary, SignOffDecision, SpecStatus } from '../../../types';
-  import { SIGN_OFF_DECISION_STYLES } from '../../../types';
+  import AcceptanceConditionChecklist from '../../idioms/AcceptanceConditionChecklist.svelte';
+  import type {
+    SignOffSummary,
+    SignOffDecision,
+    SpecStatus,
+    SpecAcceptanceCondition,
+    SpecReviewRejection,
+  } from '../../../types';
+  import { SIGN_OFF_DECISION_STYLES, SPEC_REJECTION_LABELS } from '../../../types';
   import type { StepResult } from '../../../utils/spec-detail.utils';
 
   type SpecAction = {
@@ -28,7 +35,10 @@
     onNewVersion?: () => void;
     availableActions: SpecAction[];
     onAction: (action: string) => void;
+    onRejectAction?: () => void;
     showSignOffSection: boolean;
+    acceptanceConditions?: SpecAcceptanceCondition[];
+    lastReviewRejection?: SpecReviewRejection | null;
     signOffSummary: SignOffSummary | null;
     currentUserId: string | null;
     canSignOff: boolean;
@@ -52,7 +62,10 @@
     onNewVersion,
     availableActions,
     onAction,
+    onRejectAction,
     showSignOffSection,
+    acceptanceConditions,
+    lastReviewRejection,
     signOffSummary,
     currentUserId,
     canSignOff,
@@ -72,6 +85,23 @@
   onToggle={onToggleWorkflow}
 >
   <div class="flex flex-col gap-4 pl-5 pt-2 pb-3">
+    {#if lastReviewRejection && (currentStatus === 'Draft' || currentStatus === 'InReview')}
+      <section aria-label="Previous review rejection" class="space-y-1 text-sm">
+        <h3 class="font-medium">Previous review rejection</h3>
+        <p>
+          {lastReviewRejection.category
+            ? SPEC_REJECTION_LABELS[lastReviewRejection.category]
+            : 'Unclassified'}
+          · {lastReviewRejection.reviewVersion} · {formatDateTime(lastReviewRejection.rejectedAt, {
+            month: 'short',
+          })}
+        </p>
+        {#if lastReviewRejection.reason}
+          <p class="whitespace-pre-wrap wrap-anywhere">{lastReviewRejection.reason}</p>
+        {/if}
+      </section>
+    {/if}
+
     <!-- Workflow Stepper -->
     <WorkflowStepper steps={workflowSteps} />
 
@@ -87,6 +117,9 @@
             {onNewVersion}
             {onTransition}
           />
+          {#if currentStatus === 'InReview' && onRejectAction}
+            <Button variant="danger" size="sm" onclick={onRejectAction}>Reject</Button>
+          {/if}
         {:else}
           {#each availableActions as action (action.action)}
             <Button
@@ -110,6 +143,7 @@
       <div
         class="rounded-lg border border-[var(--color-border-secondary)] bg-[var(--color-surface-50)] p-4 space-y-3"
       >
+        <AcceptanceConditionChecklist conditions={acceptanceConditions} />
         <DetailField label="Review & Sign-offs">
           {#if signOffSummary && signOffSummary.totalCount > 0}
             <div class="text-xs text-[var(--color-text-muted)] mb-2">
