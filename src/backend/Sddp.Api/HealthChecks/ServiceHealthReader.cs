@@ -28,7 +28,7 @@ public sealed class ServiceHealthReader(HealthCheckService readiness, IHttpClien
             {
                 Task.FromResult(new ServiceHealthDto("API Server", "Healthy", null, null, "api", "Application", "Authenticated API request")),
                 ReadReadinessAsync("database", "PostgreSQL", "Connection, schema and base data", "database_readiness", ct),
-                ReadReadinessAsync("redis", "Redis Cache", "TCP connection", "redis_connectivity", ct)
+                ReadReadinessAsync("redis", "Redis Cache", "Authenticated Redis command", "redis_connectivity", ct)
             };
             pending.AddRange(probes.Select(probe => CheckEndpointAsync(probe, ct)));
             var checks = await Task.WhenAll(pending);

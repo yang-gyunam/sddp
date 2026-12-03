@@ -4,6 +4,8 @@ This directory contains the tracked public database provisioning files for SDDP.
 
 ## Entry Points
 
+Use [Docker Quick Start](../../docs/public-guide.md#quick-start-docker-only) to provision a new evaluation database and start the application. Run these commands for individual database tasks:
+
 ```bash
 make db-provision
 make db-seed-test
@@ -158,3 +160,50 @@ psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 --single-transaction \
 Until both columns exist, `/health` returns HTTP 503 and `database_readiness`
 names the missing migration. R030 and R032 are no-op rollback markers: an older
 API ignores the columns, and the saved values stay in place for a later upgrade.
+
+## Durable scheduler (0.9.0)
+
+Stop all API instances and independent workers before upgrading from 0.8.x.
+Let running work finish and reconcile pending jobs held by the old in-memory scheduler.
+Verify the backup and fence any previous PostgreSQL primary before applying the update.
+Apply the 0.8.1 upgrade first if starting from an earlier release.
+
+Prepare two non-administrative roles without database ownership. The migration role needs `CREATE` on
+`public` and ownership of any existing migration ledger and Quartz objects. If the
+database uses a separate default tablespace, grant the migration owner `CREATE ON TABLESPACE`
+there. The API
+runtime role needs `USAGE` on `public`, the application table and sequence privileges
+needed for normal requests, and no schema `CREATE` or membership in the migration role.
+Set `SDDP_APP_DB_USER` and `SDDP_APP_DB_PASSWORD` in the candidate Compose configuration.
+The upgrade grants scheduler DML and read-only access to migration history.
+
+Set the client connection with `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER` (the
+migration owner), the installation's TLS settings and a `PGPASSFILE` readable only by
+that user. Run from the release root on the single writable PostgreSQL primary:
+
+```sh
+PGTARGETSESSIONATTRS=read-write psql -X -w -v app_role="$SDDP_APP_DB_USER" \
+  -f scripts/db/upgrade-0.9.0.sql
+```
+
+The command acquires a database advisory lock before writing. V034, the role grants and
+the ledger entry commit together. If another migration holds the lock, wait for it to
+finish and rerun. An interrupted transaction rolls back. A matching V034 entry is kept
+on retry. A conflicting checksum or filename requires investigation before reopening
+traffic. To confirm the result, query version 34 from `public.schema_migrations` as
+the API runtime role.
+
+Set `SDDP_REQUIRED_SCHEMA_VERSION=34` on every candidate API and regenerate any
+[approved configuration fingerprint](../../docs/public-guide.md#check-server-configuration-before-startup).
+Keep candidates out of traffic until every API returns HTTP 200 from `/health`.
+HTTP 503 with `schema_version` pending means the exact committed V034 row is missing.
+The `database_readiness` entry reports missing objects or privileges. Keep previous
+API instances and independent workers fenced until the migration and recovery checks
+are complete. New installations provision the scheduler tables directly and use
+the default schema requirement of 0.
+
+Start matching API versions against the same PostgreSQL primary. Each process registers its
+own scheduler ID. A surviving scheduler can recover an interrupted execution. Keep clocks
+synchronized and include the scheduler tables in the same backup as the application data.
+Before reopening a restored installation, reconcile pending jobs and retries against
+current permissions and completed work while all writers are stopped. R034 retains the queue.

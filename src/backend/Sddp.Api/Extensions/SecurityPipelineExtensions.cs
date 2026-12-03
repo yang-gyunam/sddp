@@ -23,6 +23,7 @@ public static class SecurityPipelineExtensions
         app.UseRouting();
         app.UseHttpsRedirection();
         app.UseCors("DefaultPolicy");
+        app.UseMiddleware<Sddp.Api.Security.LoginIpLimitMiddleware>();
         app.UseRateLimiter();
         app.UseAuthentication();
         app.UseMiddleware<RouteIdentifierMiddleware>();

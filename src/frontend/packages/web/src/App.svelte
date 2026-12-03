@@ -103,6 +103,7 @@
   import { activityComponents } from './config/activity-loaders';
   import { resolveMenuComponent, type MenuContext } from './config/menu-registry';
   import { appVersionLabel, appVersionTooltip } from './config/app-version';
+  import { editionLabel } from './edition';
   import LazyActivityContent from './components/LazyActivityContent.svelte';
   // Hooks — orchestration composition
   import { useConversationToastRouting } from './hooks/useConversationToastRouting.svelte';
@@ -1237,7 +1238,7 @@
       })),
     {
       id: 'version',
-      text: appVersionLabel,
+      text: `${editionLabel} ${appVersionLabel}`,
       icon: 'info',
       position: 'left' as const,
       tooltip: appVersionTooltip,

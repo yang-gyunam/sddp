@@ -11,6 +11,7 @@ using Serilog;
 using Sddp.Abstractions.Constants;
 using Sddp.Abstractions.DTOs;
 using Sddp.Abstractions.Interfaces;
+using Sddp.Api.Configuration;
 using Sddp.Api.Extensions;
 using Sddp.Api.HealthChecks;
 using Sddp.Api.Hubs;
@@ -24,20 +25,53 @@ using Sddp.Application.Services;
 using Sddp.Infrastructure.Persistence.Contexts;
 using Sddp.Infrastructure.Persistence.Seeding;
 using Sddp.Infrastructure.Services;
+using Quartz;
 
 // Configure the Serilog bootstrap logger
 Log.Logger = new LoggerConfiguration()
     .WriteTo.Console()
     .CreateBootstrapLogger();
 
+var serverConfigOptions = args.Where(ServerConfigurationPreflight.IsOption).ToArray();
+var checkingServerConfig = serverConfigOptions.Length != 0;
 try
 {
-    Log.Information("Starting SDDP API...");
-
-    var builder = WebApplication.CreateBuilder(args);
+    var builder = WebApplication.CreateBuilder(checkingServerConfig
+        ? args.Where(argument => !ServerConfigurationPreflight.IsOption(argument)).ToArray()
+        : args);
     // Before DistributionInfo reads the feature flags: an edition may add its own settings file.
     ConfigureEditionConfiguration(builder);
     var distribution = Sddp.Api.Configuration.DistributionInfo.Load(builder.Configuration);
+    var availabilityIssue = HighAvailabilityConfiguration.Validate(builder.Configuration, distribution, out var highAvailability);
+
+    if (checkingServerConfig)
+    {
+        var report = ServerConfigurationPreflight.Evaluate(builder, distribution, serverConfigOptions, highAvailability, availabilityIssue);
+        if (serverConfigOptions.Contains(ServerConfigurationPreflight.CheckOption) || !report.Valid)
+        {
+            report.Write();
+            return;
+        }
+        checkingServerConfig = false;
+        Log.Information("Server configuration fingerprint {ConfigurationFingerprint} verified", report.Fingerprint);
+    }
+
+    if (availabilityIssue is not null)
+    {
+        ServerConfigurationPreflight.Failure(availabilityIssue.Key, availabilityIssue.Code).Write();
+        return;
+    }
+
+    if (SchemaVersionHealthCheck.ReadRequiredVersion(builder.Configuration) < 0)
+    {
+        Log.Error("{ConfigurationKey} must be a non-negative integer", SchemaVersionHealthCheck.RequiredVersionKey);
+        Environment.ExitCode = 2;
+        return;
+    }
+
+    builder.Services.AddSingleton(new SchemaVersionHealthCheck(builder.Configuration));
+
+    Log.Information("Starting SDDP API...");
 
     // Configure Serilog. Skip in the Testing environment to avoid global logger conflicts.
     if (!builder.Environment.IsEnvironment("Testing"))
@@ -99,6 +133,7 @@ try
 
     // Tenant context (multi-tenant)
     builder.Services.AddScoped<ITenantContext, TenantContext>();
+    builder.Services.AddSingleton<IRecoveryJobQueue, RecoveryJobQueue>();
 
     // Version Diff Service
     builder.Services.AddScoped<IVersionDiffService, VersionDiffService>();
@@ -128,7 +163,7 @@ try
     builder.Services.AddScoped(typeof(IPipelineBehavior<,>), typeof(AuditBehavior<,>));
 
     // SignalR
-    builder.Services.AddSignalR(options =>
+    var signalR = builder.Services.AddSignalR(options =>
         {
             options.AddFilter<ActiveUserHubFilter>();
         })
@@ -136,16 +171,21 @@ try
         {
             options.PayloadSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
         });
-    builder.Services.AddSingleton<IPresenceTracker, PresenceTracker>();
+    builder.Services.AddSingleton<RedisPresenceTracker>();
+    builder.Services.AddSingleton<IPresenceTracker>(sp => sp.GetRequiredService<RedisPresenceTracker>());
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<RedisPresenceTracker>());
     builder.Services.AddScoped<IConversationHubService, ConversationHubService>();
     builder.Services.AddScoped<ISpecNotificationService, SpecNotificationService>();
     builder.Services.AddScoped<ITimelineNotificationService, TimelineNotificationService>();
     builder.Services.AddScoped<INotificationService, NotificationService>();
 
-    // Quartz.NET (background jobs for AI analysis). Replaced by the factory in the Testing environment.
+    // The Testing factory replaces the production scheduler.
     if (!builder.Environment.IsEnvironment("Testing"))
     {
-        builder.Services.AddQuartzServices();
+        Action<SchedulerBuilder.PersistentStoreOptions>? configureCluster = null;
+        if (highAvailability)
+            ConfigureEditionHighAvailability(builder, signalR, ref configureCluster);
+        builder.Services.AddQuartzServices(builder.Configuration, configureCluster);
     }
 
     // AI services (Ollama client)
@@ -156,7 +196,7 @@ try
     // Speech-to-text services (Whisper client)
     builder.Services.AddSpeechServices(builder.Configuration);
 
-    // Memory cache (for project membership verification and similar scenarios)
+    // Memory cache for process-local lookups such as active account checks.
     builder.Services.AddMemoryCache();
 
     ConfigureEditionDiagnostics(builder);
@@ -287,6 +327,10 @@ try
 
     app.Run();
 }
+catch (Exception) when (checkingServerConfig)
+{
+    ServerConfigurationPreflight.Failure("configuration", "configuration-load-failed").Write();
+}
 catch (Exception ex)
 {
     Log.Fatal(ex, "Application terminated unexpectedly");
@@ -305,6 +349,8 @@ public partial class Program
     // ships this file unchanged.
     static partial void ConfigureEditionConfiguration(WebApplicationBuilder builder);
     static partial void ConfigureEditionPipeline(IServiceCollection services);
+    static partial void ConfigureEditionHighAvailability(WebApplicationBuilder builder, ISignalRServerBuilder signalR,
+        ref Action<SchedulerBuilder.PersistentStoreOptions>? configureCluster);
     static partial void ConfigureEditionServices(WebApplicationBuilder builder,
         Sddp.Api.Configuration.DistributionInfo distribution, ref Action<IServiceCollection, IConfiguration>? aiModule);
     static partial void ConfigureEditionDiagnostics(WebApplicationBuilder builder);

@@ -1,12 +1,10 @@
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Caching.Memory;
 using Sddp.Abstractions.Constants;
 using Sddp.Abstractions.DTOs;
 using Sddp.Abstractions.Enums;
 using Sddp.Abstractions.ValueObjects;
-using Sddp.Api.Security;
 using Sddp.Api.Authorization;
 using Sddp.Api.Constants;
 using Sddp.Domain.Entities;
@@ -25,18 +23,15 @@ namespace Sddp.Api.Controllers;
 public class ProjectsController : BaseApiController
 {
     private readonly ISender _sender;
-    private readonly IMemoryCache _cache;
     private readonly IScopedAuthorizationService _authorizationService;
     private readonly SystemRoleCatalog _roles;
 
     public ProjectsController(
         ISender sender,
-        IMemoryCache cache,
         IScopedAuthorizationService authorizationService,
         SystemRoleCatalog roles)
     {
         _sender = sender;
-        _cache = cache;
         _authorizationService = authorizationService;
         _roles = roles;
     }
@@ -379,8 +374,6 @@ public class ProjectsController : BaseApiController
             new AddProjectMemberCommand(tenantId, projectId, targetUserId, dto.Role, requestUserId),
             cancellationToken);
 
-        ProjectMembershipCache.Grant(_cache, targetUserId, projectId);
-
         return CreatedResponse($"/api/projects/{id}/members/{dto.UserId}", result);
     }
 
@@ -429,8 +422,6 @@ public class ProjectsController : BaseApiController
             new DeactivateProjectMemberCommand(tenantId, projectId, targetUserId, requestUserId),
             cancellationToken);
 
-        ProjectMembershipCache.Revoke(_cache, targetUserId, projectId);
-
         return Ok(ApiResponse<object>.Ok(null!));
     }
 
@@ -478,8 +469,6 @@ public class ProjectsController : BaseApiController
         await _sender.Send(
             new RemoveProjectMemberCommand(tenantId, projectId, targetUserId, requestUserId),
             cancellationToken);
-
-        ProjectMembershipCache.Revoke(_cache, targetUserId, projectId);
 
         return Ok(ApiResponse<object>.Ok(null!));
     }

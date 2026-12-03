@@ -1,0 +1,5 @@
+# Apply last, after generating an approval report from the reviewed Compose settings.
+services:
+  sddp-api:
+    command:
+      - "--require-config-fingerprint=${SDDP_APPROVED_CONFIG_FINGERPRINT:?Generate and provide the approved API configuration fingerprint}"

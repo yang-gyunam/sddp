@@ -1,4 +1,6 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 using Sddp.Domain.Entities;
 using Sddp.Abstractions.ValueObjects;
@@ -16,6 +18,7 @@ public class OutboxProcessor : IOutboxProcessor
     private readonly ILogger<OutboxProcessor> _logger;
     private readonly IOutboxMessageHandler _messageHandler;
     private readonly OutboxDeferrals _deferrals;
+    private readonly OutboxDeliveryContext _delivery;
 
     /// <param name="deferrals">
     /// The process-wide lease registry. Hosts register it as a singleton; without it each processor
@@ -25,52 +28,70 @@ public class OutboxProcessor : IOutboxProcessor
         SddpDbContext context,
         ILogger<OutboxProcessor> logger,
         IOutboxMessageHandler messageHandler,
-        OutboxDeferrals? deferrals = null)
+        OutboxDeferrals? deferrals = null,
+        OutboxDeliveryContext? delivery = null)
     {
         _context = context;
+        _delivery = delivery ?? new OutboxDeliveryContext();
         _logger = logger;
         _messageHandler = messageHandler;
         _deferrals = deferrals ?? new OutboxDeferrals(TimeProvider.System);
     }
 
-    public async Task ProcessPendingMessagesAsync(CancellationToken cancellationToken = default)
-    {
-        var deferred = _deferrals.Active();
-        var messages = await (_context.OutboxMessages
-            .Where(m => m.ProcessedAt == null && m.IsActive && m.RetryCount == 0 && !deferred.Contains(m.Id))
-            .OrderBy(m => m.CreatedAt)
-            .Take(100)
-            .ToListAsync(cancellationToken)).ConfigureAwait(false);
+    public Task ProcessPendingMessagesAsync(CancellationToken cancellationToken = default) =>
+        ProcessBatchAsync(m => m.ProcessedAt == null && m.IsActive && m.RetryCount == 0, 100, cancellationToken);
 
-        foreach (var message in messages)
-        {
-            await (ProcessMessageAsync(message, cancellationToken)).ConfigureAwait(false);
-        }
-    }
-
-    public async Task RetryFailedMessagesAsync(CancellationToken cancellationToken = default)
+    public Task RetryFailedMessagesAsync(CancellationToken cancellationToken = default)
     {
         var retryBefore = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow.AddMinutes(-1));
-        var deferred = _deferrals.Active();
-        var messages = await (_context.OutboxMessages
-            .Where(m => m.ProcessedAt == null
-                && m.IsActive
-                && !deferred.Contains(m.Id)
-                && m.RetryCount > 0
-                && m.RetryCount < OutboxMessage.MaxRetryCount
-                && m.UpdatedAt <= retryBefore)
-            .OrderBy(m => m.CreatedAt)
-            .Take(50)
-            .ToListAsync(cancellationToken)).ConfigureAwait(false);
+        return ProcessBatchAsync(m => m.ProcessedAt == null && m.IsActive && m.RetryCount > 0
+            && m.RetryCount < OutboxMessage.MaxRetryCount && m.UpdatedAt <= retryBefore, 50, cancellationToken);
+    }
 
-        foreach (var message in messages)
+    private async Task ProcessBatchAsync(Expression<Func<OutboxMessage, bool>> eligible, int limit,
+        CancellationToken cancellationToken)
+    {
+        var deferred = _deferrals.Active();
+        var candidates = _context.OutboxMessages.Where(eligible).Where(m => !deferred.Contains(m.Id))
+            .OrderBy(m => m.CreatedAt).ThenBy(m => m.Id).Take(limit);
+        if (!_context.Database.IsNpgsql())
         {
-            await (ProcessMessageAsync(message, cancellationToken)).ConfigureAwait(false);
+            foreach (var row in await candidates.ToListAsync(cancellationToken))
+                await ProcessMessageAsync(row, cancellationToken);
+            return;
+        }
+
+        // A candidate is only owned after the lock and eligibility check succeed.
+        var ids = await candidates.Select(m => m.Id).ToListAsync(cancellationToken);
+        foreach (var id in ids)
+        {
+            var dispatched = false;
+            await _context.Database.CreateExecutionStrategy().ExecuteAsync(async ct =>
+            {
+                // An external notification may already have been sent. Leave ambiguous
+                // completion to the next poll rather than replaying the handler inside EF.
+                if (dispatched)
+                    throw new InvalidOperationException($"Outbox dispatch outcome is uncertain for {id}.");
+
+                await using var transaction = await _context.Database.BeginTransactionAsync(ct);
+                var wasTracked = _context.OutboxMessages.Local.FindEntry(id) != null;
+                var row = await _context.OutboxMessages.FromSqlInterpolated(
+                    $"SELECT * FROM outbox_messages WHERE id = {id.ToGuid()} FOR UPDATE SKIP LOCKED")
+                    .Where(eligible).SingleOrDefaultAsync(ct);
+                if (row is null) return;
+                if (wasTracked) await _context.Entry(row).ReloadAsync(ct);
+                await transaction.CreateSavepointAsync("outbox_handler", ct);
+                dispatched = true;
+                await ProcessMessageAsync(row, ct, transaction);
+                await transaction.CommitAsync(ct);
+            }, cancellationToken);
         }
     }
 
-    private async Task ProcessMessageAsync(OutboxMessage message, CancellationToken cancellationToken)
+    private async Task ProcessMessageAsync(OutboxMessage message, CancellationToken cancellationToken,
+        IDbContextTransaction? transaction = null)
     {
+        _delivery.Id = message.Id.ToString();
         try
         {
             await (_messageHandler.HandleAsync(message, cancellationToken)).ConfigureAwait(false);
@@ -90,11 +111,20 @@ public class OutboxProcessor : IOutboxProcessor
         }
         catch (Exception ex)
         {
+            // A failed SQL command aborts a PostgreSQL transaction. Keep the row
+            // lock acquired before the savepoint while recording the retry.
+            if (transaction is not null)
+                await transaction.RollbackToSavepointAsync("outbox_handler", cancellationToken);
             message.RecordFailure(ex.Message);
             _logger.LogWarning(
                 ex,
                 "Failed to process outbox message {MessageId}. Retry count: {RetryCount}",
                 message.Id, message.RetryCount);
+        }
+
+        finally
+        {
+            _delivery.Id = null;
         }
 
         await (_context.SaveChangesAsync(cancellationToken)).ConfigureAwait(false);
@@ -145,4 +175,10 @@ public class ProjectionOutboxMessageHandler : IOutboxMessageHandler
 public sealed class OutboxDeferredException : Exception
 {
     public OutboxDeferredException() : base("OUTBOX_WORK_PENDING") { }
+}
+
+/// <summary>Identity of the durable row currently dispatched in this worker scope.</summary>
+public sealed class OutboxDeliveryContext
+{
+    public string? Id { get; internal set; }
 }

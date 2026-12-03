@@ -1,4 +1,4 @@
-FROM node:22.23.2-bookworm-slim AS build
+FROM node:22.23.5-bookworm-slim AS build
 WORKDIR /workspace
 
 COPY package.json package-lock.json tsconfig.base.json ./
@@ -37,7 +37,12 @@ ARG VITE_AUTH_TOKEN_EXPIRY="900"
 
 RUN npm run build
 
-FROM nginx:1.31.4-alpine@sha256:db35bfc6b2951e7f8a72db5db120288c127ffaeeb4a6d4b95a26fead017d5913 AS runtime
+FROM nginx:1.31.10-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae AS nginx-runtime
+RUN apk add --no-cache --upgrade libxml2=2.13.9-r5 zlib=1.4-r0
+COPY packages/web/public/licenses/libxml2/2.13.9/LICENSE.txt /usr/share/licenses/libxml2/LICENSE.txt
+COPY packages/web/public/licenses/zlib/1.4/LICENSE.txt /usr/share/licenses/zlib/LICENSE.txt
+
+FROM nginx-runtime AS runtime
 
 COPY --from=build /workspace/packages/web/dist /usr/share/nginx/html
 COPY packages/web/nginx.conf /etc/nginx/templates/default.conf.template
@@ -55,5 +60,7 @@ EXPOSE 8080
 
 ENV API_ORIGIN=""
 ENV WS_ORIGIN=""
+ENV SDDP_WEB_API_TARGET="sddp-api:5001"
+ENV SDDP_WEB_TRUSTED_PROXY="127.0.0.1/32"
 
 CMD ["nginx", "-g", "daemon off;"]

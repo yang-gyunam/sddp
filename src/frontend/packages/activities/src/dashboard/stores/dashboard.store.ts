@@ -41,6 +41,8 @@ const initialState: DashboardState = {
   notificationsLoading: false,
 };
 
+const knownNotificationIds = new Set<string>();
+
 export const dashboardStore = createStore<DashboardState>(initialState);
 
 // Actions
@@ -163,6 +165,7 @@ export function addActivity(activity: ActivityLogEntry): void {
 
 // Notification Actions
 export function setNotifications(notifications: NotificationItem[], unreadCount: number): void {
+  for (const item of notifications) knownNotificationIds.add(item.id);
   dashboardStore.update((state) => ({
     ...state,
     notifications,
@@ -183,6 +186,9 @@ export function addNotification(item: NotificationItem): boolean {
   dashboardStore.update((state) => {
     const existing = state.notifications.find((notification) => notification.id === item.id);
     if (!existing) {
+      // A partial HTTP refresh may have moved this item off the loaded page.
+      if (knownNotificationIds.has(item.id)) return state;
+      knownNotificationIds.add(item.id);
       inserted = true;
       return {
         ...state,
@@ -221,6 +227,7 @@ export function markAllNotificationsRead(): void {
 }
 
 export function clearDashboardData(): void {
+  knownNotificationIds.clear();
   dashboardStore.reset();
 }
 
@@ -256,6 +263,7 @@ export function subscribeDashboard(
 }
 
 export function resetDashboardStore(): void {
+  knownNotificationIds.clear();
   dashboardStore.reset();
 }
 

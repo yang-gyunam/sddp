@@ -4,7 +4,6 @@ using System.Text;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.RateLimiting;
 using Sddp.Abstractions.DTOs;
 using Sddp.Abstractions.Exceptions;
 using Sddp.Abstractions.ValueObjects;
@@ -38,7 +37,7 @@ public class AuthController : BaseApiController
     [HttpPost("login")]
     [ResourceScopeExempt("Anonymous login endpoint: no session, tenant or project exists yet, and the login rate limiter is what bounds abuse.")]
     [AllowAnonymous]
-    [EnableRateLimiting(AuthenticationSecurity.LoginPolicyName)]
+    [LoginIpLimit]
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken cancellationToken)
     {
         LoginResponse response;

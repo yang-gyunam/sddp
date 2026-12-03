@@ -2,7 +2,7 @@
 # SDDP Makefile - Public Development Commands
 # =============================================================================
 
-.PHONY: help infra api web start stop status build test lint db-provision db-seed-test db-reset db-reset-full demo-onbrick whisper-warmup security-scan security-scan-staged sbom
+.PHONY: help docker-setup infra api web start stop status build test lint db-provision db-seed-test db-reset db-reset-full demo-onbrick whisper-warmup security-scan security-scan-staged sbom upgrade-backup upgrade-restore-check
 
 # Only explicit Make/shell inputs are shared with Compose; dotenv is not Make syntax.
 SDDP_MAKE_SHARED_KEYS := POSTGRES_USER POSTGRES_DB SDDP_STORAGE_TABLESPACE_NAME SDDP_STORAGE_TABLESPACE_PATH SDDP_STORAGE_QUOTA_GB
@@ -15,7 +15,7 @@ SDDP_STORAGE_TABLESPACE_PATH ?= /var/lib/postgresql/tablespaces/sddp_data
 SDDP_STORAGE_QUOTA_GB ?= 20
 
 # Fail at parse time, before any recipe (including parallel prerequisite execution).
-ifneq ($(filter infra start stop status db-provision db-seed-test db-reset db-reset-full demo-onbrick,$(MAKECMDGOALS)),)
+ifneq ($(filter docker-setup infra start stop status db-provision db-seed-test db-reset db-reset-full demo-onbrick upgrade-backup upgrade-restore-check,$(MAKECMDGOALS)),)
 SDDP_MAKE_ENV_KEYS := $(shell if [ -f .env ]; then sed -nE 's/^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*=.*/\2/p' .env; fi)
 SDDP_MAKE_MISSING_KEYS := $(filter-out $(SDDP_MAKE_EXPLICIT_KEYS),$(filter $(SDDP_MAKE_SHARED_KEYS),$(SDDP_MAKE_ENV_KEYS)))
 ifneq ($(strip $(SDDP_MAKE_MISSING_KEYS)),)
@@ -32,6 +32,7 @@ help:
 	@echo "SDDP Public Development Commands"
 	@echo ""
 	@echo "Development:"
+	@echo "  make docker-setup    First-time Docker setup for a new evaluation database"
 	@echo "  make infra           Start infrastructure (db, redis)"
 	@echo "  make api             Start API with hot reload"
 	@echo "  make web             Start frontend dev server"
@@ -50,12 +51,19 @@ help:
 	@echo "  make db-reset        Reset DB only (drop/recreate + provision)"
 	@echo "  make db-reset-full   Full reset (docker compose down -v)"
 	@echo ""
+	@echo "Backup and recovery:"
+	@echo "  make upgrade-backup         Back up PostgreSQL and files after writers stop"
+	@echo "  make upgrade-restore-check  Rehearse restoring a completed backup"
+	@echo ""
 	@echo "Scenario:"
 	@echo "  make demo-onbrick    Init OnBrick brownfield story"
 	@echo ""
 	@echo "Security:"
 	@echo "  make security-scan   Run gitleaks scan"
 	@echo "  make sbom            Generate backend/frontend SBOM"
+
+docker-setup:
+	@sh scripts/deploy/docker-setup.sh --seed-test
 
 infra:
 	docker compose up -d sddp-db sddp-redis
@@ -88,15 +96,17 @@ status:
 	@echo "  Aspire:   http://localhost:18888"
 
 whisper-warmup:
-	@echo "Installing Whisper model (Systran/faster-whisper-small, ~460MB on first run)..."
-	@curl -sf -X POST "http://localhost:9020/v1/models/Systran/faster-whisper-small" >/dev/null \
-		|| { echo "Model install failed — is sddp-whisper running? (docker compose up -d sddp-whisper)"; exit 1; }
-	@python3 -c "import wave,struct; w=wave.open('/tmp/sddp-warmup.wav','w'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(struct.pack('<h',0)*16000); w.close()"
-	@curl -sf http://localhost:9020/v1/audio/transcriptions \
-		-F file=@/tmp/sddp-warmup.wav \
-		-F model=Systran/faster-whisper-small \
-		-F response_format=json >/dev/null && echo "Whisper model ready." || echo "Warmup transcription failed — check 'docker logs sddp-whisper'"
-	@rm -f /tmp/sddp-warmup.wav
+	@set -eu; \
+		url="$${SDDP_WHISPER_URL:-http://localhost:9020}"; \
+		model=Systran/faster-whisper-small; \
+		wav=$$(mktemp); \
+		trap 'rm -f "$$wav"' EXIT; \
+		echo "Preparing Whisper model ($$model)..."; \
+		curl -fsS -X POST "$$url/v1/models/$$model" >/dev/null; \
+		python3 -c 'import sys,wave; w=wave.open(sys.argv[1],"wb"); w.setparams((1,2,16000,0,"NONE","not compressed")); w.writeframes(bytes(32000)); w.close()' "$$wav"; \
+		curl -fsS "$$url/v1/audio/transcriptions" -F "file=@$$wav;type=audio/wav;filename=warmup.wav" \
+			-F "model=$$model" -F response_format=json >/dev/null; \
+		echo "Whisper model ready."
 
 build:
 	dotnet build src/backend/Sddp.Api/Sddp.Api.csproj --configuration Release
@@ -125,6 +135,12 @@ db-seed-test:
 	@docker compose exec -T sddp-db psql -U $(POSTGRES_USER) -d $(POSTGRES_DB) -f /scripts/db/provision-test.sql
 	@echo ""
 	@echo "Shared test data inserted!"
+
+upgrade-backup:
+	@bash scripts/upgrade/backup.sh
+
+upgrade-restore-check:
+	@bash scripts/upgrade/restore-check.sh
 
 db-reset:
 	@echo "This will DROP and RECREATE only the database '$(POSTGRES_DB)'. Press Ctrl+C to cancel, Enter to continue..."

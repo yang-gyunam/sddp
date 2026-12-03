@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
@@ -16,7 +15,6 @@ namespace Sddp.Infrastructure.Services;
 public sealed partial class GitProjectFileRepository(IArtifactRepositoryService repositories, IOptions<GitRepositoryOptions> options)
     : IProjectFileRepository
 {
-    private static readonly ConcurrentDictionary<string, SemaphoreSlim> SyncLocks = new();
     private static readonly Regex Sha = new("\\A(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})\\z", RegexOptions.CultureInvariant);
     private const int PageSize = 30;
     private const int OutputLimit = 8 * 1024 * 1024;
@@ -113,8 +111,6 @@ public sealed partial class GitProjectFileRepository(IArtifactRepositoryService 
     internal async Task<(ArtifactRepositoryContext Context, string Commit)> OpenAsync(GlobalUniqueId tenantId, GlobalUniqueId projectId, string? revision, CancellationToken ct)
     {
         if (revision is not null && !Sha.IsMatch(revision)) throw Invalid("Revision must be a full commit SHA.");
-        var gate = SyncLocks.GetOrAdd($"{tenantId}/{projectId}", _ => new SemaphoreSlim(1, 1));
-        await gate.WaitAsync(ct).ConfigureAwait(false);
         ArtifactRepositoryContext context;
         try
         {
@@ -126,7 +122,6 @@ public sealed partial class GitProjectFileRepository(IArtifactRepositoryService 
         {
             throw new SddpException("REPOSITORY_UNAVAILABLE", "Repository unavailable. Check the project's Git settings and synchronization.");
         }
-        finally { gate.Release(); }
         var tip = (await GitAsync(context, ["rev-parse", "--verify", $"refs/heads/{context.RepoBranch}^{{commit}}"], ct).ConfigureAwait(false)).Trim();
         if (revision is null) return (context, tip);
         var commit = (await GitAsync(context, ["rev-parse", "--verify", $"{revision}^{{commit}}"], ct).ConfigureAwait(false)).Trim();

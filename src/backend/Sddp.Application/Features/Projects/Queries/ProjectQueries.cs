@@ -108,7 +108,7 @@ public sealed class GetProjectByIdQueryHandler : IRequestHandler<GetProjectByIdQ
         }
 
         var statistics = await (BuildStatisticsAsync(request.TenantId, request.ProjectId, cancellationToken)).ConfigureAwait(false);
-        var onlineUserIds = new HashSet<string>(_presenceTracker.GetOnlineUsers());
+        var onlineUserIds = new HashSet<string>(await _presenceTracker.GetOnlineUsersAsync(request.TenantId.ToString()));
         var members = await (BuildMembersAsync(request.ProjectId, onlineUserIds, cancellationToken)).ConfigureAwait(false);
 
         return new ProjectDetailDto(

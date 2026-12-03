@@ -191,6 +191,7 @@ export interface UserTypingEvent {
 }
 
 export interface ConversationClosedEvent {
+  deliveryId?: string | null;
   conversationId: string;
   decisionSpecId: string | null;
   concludedBy?: string | null;
@@ -198,6 +199,7 @@ export interface ConversationClosedEvent {
 }
 
 export interface DMConcludedEvent {
+  deliveryId?: string | null;
   conversationId: string;
   concludedBy: string;
   timestamp: string;
@@ -211,6 +213,7 @@ export interface MemberJoinedEvent {
 }
 
 export interface MemberRemovedEvent {
+  deliveryId?: string | null;
   conversationId: string;
   removedUserId: string;
   removedUserName: string;

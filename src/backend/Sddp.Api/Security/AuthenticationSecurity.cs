@@ -11,8 +11,6 @@ namespace Sddp.Api.Security;
 
 public static class AuthenticationSecurity
 {
-    public const string LoginPolicyName = "Login";
-
     public static IServiceCollection AddAuthenticationSecurity(
         this IServiceCollection services,
         IConfiguration configuration)
@@ -56,22 +54,12 @@ public static class AuthenticationSecurity
             maxFailedAttempts,
             TimeSpan.FromMinutes(lockoutMinutes)));
 
+        services.AddSingleton(new LoginIpPolicy(permitLimit, windowSeconds, trustForwardedFor));
+        services.AddSingleton<ILoginIpWindow, RedisLoginIpWindow>();
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             options.OnRejected = WriteRateLimitResponseAsync;
-            options.AddPolicy(
-                LoginPolicyName,
-                context => RateLimitPartition.GetFixedWindowLimiter(
-                    ResolveClientPartition(context, trustForwardedFor),
-                    _ => new FixedWindowRateLimiterOptions
-                    {
-                        PermitLimit = permitLimit,
-                        Window = TimeSpan.FromSeconds(windowSeconds),
-                        QueueLimit = 0,
-                        AutoReplenishment = true
-                    }));
-
             options.AddPolicy(
                 RateLimitPolicies.ClientErrorReporting,
                 context => RateLimitPartition.GetFixedWindowLimiter(
@@ -103,7 +91,7 @@ public static class AuthenticationSecurity
             : $"user:{subject}";
     }
 
-    private static string ResolveClientPartition(HttpContext context, bool trustForwardedFor)
+    internal static string ResolveClientPartition(HttpContext context, bool trustForwardedFor)
     {
         if (trustForwardedFor)
         {
@@ -112,12 +100,15 @@ public static class AuthenticationSecurity
                 .FirstOrDefault();
             if (IPAddress.TryParse(candidate, out var forwardedAddress))
             {
-                return forwardedAddress.ToString();
+                return CanonicalAddress(forwardedAddress);
             }
         }
 
-        return context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return context.Connection.RemoteIpAddress is { } remote ? CanonicalAddress(remote) : "unknown";
     }
+
+    private static string CanonicalAddress(IPAddress address) =>
+        (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).ToString();
 
     private static async ValueTask WriteRateLimitResponseAsync(
         OnRejectedContext context,

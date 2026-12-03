@@ -62,32 +62,27 @@ This repository is the **Free edition**, licensed under Apache-2.0. It supports 
 ### Prerequisites
 
 - Git, Docker with Docker Compose v2, Make and a POSIX-compatible shell
-- For local frontend development/tests: Node.js from `.nvmrc` (22.23.2) and npm
-- For local backend builds: .NET SDK from `global.json` (10.0.300)
+- For local frontend development/tests: Node.js from `.nvmrc` (22.23.5) and npm
+- For local backend builds: .NET SDK pinned in [global.json](global.json)
 - For the optional Whisper warmup command: curl and Python 3
 
 ### Docker-Only Setup
 
-```bash
-git clone https://github.com/yang-gyunam/sddp.git sddp
-cd sddp
-cp src/frontend/packages/web/.env.example src/frontend/packages/web/.env
+From the cloned repository, run:
 
-docker compose up -d --wait sddp-db sddp-redis
-make db-provision      # new, empty application database only
-make db-seed-test
-docker compose up -d --build sddp-api sddp-front
+```bash
+make docker-setup
 ```
 
-Open `http://localhost:9010` after startup. Evaluation accounts are defined in
+This command starts PostgreSQL and Redis, provisions and seeds the empty database, and waits
+for the API and web service. Open `http://localhost:9010` after startup. Evaluation accounts are defined in
 [scripts/db/provision-test.sql](scripts/db/provision-test.sql); OnBrick has separate scenario accounts.
 The Compose profile uses loopback ports and public evaluation credentials. Do not use these
 credentials or seed data in production. See [upgrade precautions](RELEASE.md#upgrade-precautions)
-before replacing an existing installation; reset commands delete data.
+before upgrading. For an already initialized evaluation database, see [restart and troubleshooting](docs/public-guide.md#quick-start-docker-only).
 
 Docker builds install the frontend dependencies and use the .NET SDK inside containers.
-Host Node.js and .NET are not required for this path. These commands start PostgreSQL, Redis,
-the API and the web frontend.
+Host Node.js and .NET are needed only for local development.
 
 Optional — speech-to-text for conversation messages (local Whisper):
 

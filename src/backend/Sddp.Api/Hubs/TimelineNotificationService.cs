@@ -12,13 +12,15 @@ public class TimelineNotificationService : ITimelineNotificationService
 {
     private readonly IHubContext<DashboardHub> _hubContext;
     private readonly ILogger<TimelineNotificationService> _logger;
+    private readonly IUnitOfWork _work;
 
     public TimelineNotificationService(
         IHubContext<DashboardHub> hubContext,
-        ILogger<TimelineNotificationService> logger)
+        ILogger<TimelineNotificationService> logger, IUnitOfWork work)
     {
         _hubContext = hubContext;
         _logger = logger;
+        _work = work;
     }
 
     public async Task NotifyActivityCreatedAsync(
@@ -27,17 +29,9 @@ public class TimelineNotificationService : ITimelineNotificationService
         AuditLogDto activity,
         CancellationToken cancellationToken = default)
     {
-        // Send to system dashboard subscribers.
-        await _hubContext.Clients.Group("dashboard:system")
-            .SendAsync("ActivityUpdated", activity, cancellationToken);
-
-        // Also send to project subscribers.
-        if (!string.IsNullOrWhiteSpace(projectId))
-        {
-            var projectGroup = $"dashboard:project:{projectId}";
-            await _hubContext.Clients.Group(projectGroup)
-                .SendAsync("ActivityUpdated", activity, cancellationToken);
-        }
+        var groups = await ProjectRealtimeAudience.DashboardGroupsAsync(_work, tenantId, projectId, cancellationToken);
+        if (groups.Count == 0) return;
+        await _hubContext.Clients.Groups(groups).SendAsync("ActivityUpdated", activity, cancellationToken);
 
         _logger.LogDebug(
             "ActivityUpdated notification sent: {Action} {ResourceType} {ResourceId} (Tenant: {TenantId})",

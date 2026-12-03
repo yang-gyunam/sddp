@@ -1,8 +1,7 @@
-using Sddp.Abstractions.Interfaces;
 
 namespace Sddp.Api.Hubs;
 
-public class PresenceTracker : IPresenceTracker
+public class PresenceTracker
 {
     private readonly Dictionary<string, HashSet<string>> _onlineUsers = new();
     private readonly object _lock = new();

@@ -1,5 +1,9 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
+using Sddp.Abstractions.Interfaces;
+using Sddp.Abstractions.ValueObjects;
+using Sddp.Api.Authorization;
+using Sddp.Domain.Entities;
 
 namespace Sddp.Api.Hubs;
 
@@ -11,10 +15,14 @@ namespace Sddp.Api.Hubs;
 public class DashboardHub : Hub
 {
     private readonly ILogger<DashboardHub> _logger;
+    private readonly IUnitOfWork _work;
+    private readonly IScopedAuthorizationService _roles;
 
-    public DashboardHub(ILogger<DashboardHub> logger)
+    public DashboardHub(ILogger<DashboardHub> logger, IUnitOfWork work, IScopedAuthorizationService roles)
     {
         _logger = logger;
+        _work = work;
+        _roles = roles;
     }
 
     /// <summary>
@@ -30,7 +38,7 @@ public class DashboardHub : Hub
             throw new HubException("User not authenticated");
         }
 
-        var groupName = GetGroupName(view, projectId, userId);
+        var groupName = await ResolveGroupAsync(view, projectId, userId, checkAccess: true);
         await Groups.AddToGroupAsync(Context.ConnectionId, groupName);
 
         _logger.LogInformation(
@@ -49,7 +57,7 @@ public class DashboardHub : Hub
             throw new HubException("User not authenticated");
         }
 
-        var groupName = GetGroupName(view, projectId, userId);
+        var groupName = await ResolveGroupAsync(view, projectId, userId, checkAccess: false);
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, groupName);
 
         _logger.LogInformation(
@@ -78,15 +86,30 @@ public class DashboardHub : Hub
             ?? Context.User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
     }
 
-    private static string GetGroupName(string view, string? projectId, string userId)
+    private async Task<string> ResolveGroupAsync(string view, string? projectId, string userId, bool checkAccess)
     {
-        return view.ToLowerInvariant() switch
+        if (string.Equals(view, "my", StringComparison.OrdinalIgnoreCase)) return $"dashboard:my:{userId}";
+        if (!GlobalUniqueId.TryParse(userId, out var user) ||
+            !GlobalUniqueId.TryParse(Context.User?.FindFirst("tenant_id")?.Value, out var tenant))
+            throw new HubException("Dashboard unavailable");
+
+        var ct = Context.ConnectionAborted;
+        if (string.Equals(view, "system", StringComparison.OrdinalIgnoreCase))
         {
-            "my" => $"dashboard:my:{userId}",
-            "system" => "dashboard:system",
-            "project" when !string.IsNullOrEmpty(projectId) => $"dashboard:project:{projectId}",
-            _ => $"dashboard:{view}"
-        };
+            if (!checkAccess || await ProjectRealtimeAudience.IsTenantAdminAsync(_roles, tenant, user, ct))
+                return ProjectRealtimeAudience.SystemDashboard(tenant, user);
+        }
+        else if (string.Equals(view, "project", StringComparison.OrdinalIgnoreCase) &&
+            GlobalUniqueId.TryParse(projectId, out var project))
+        {
+            if (!checkAccess) return ProjectRealtimeAudience.ProjectDashboard(project, user);
+            var current = await _work.Repository<Project>().GetByIdAsync(project, ct);
+            if (current is { IsActive: true } && current.TenantId == tenant &&
+                (await ProjectRealtimeAudience.IsTenantAdminAsync(_roles, tenant, user, ct) ||
+                await ProjectRealtimeAudience.CountProjectMembershipsAsync(_work, project, user, ct) > 0))
+                return ProjectRealtimeAudience.ProjectDashboard(project, user);
+        }
+        throw new HubException("Dashboard unavailable");
     }
 
     #endregion

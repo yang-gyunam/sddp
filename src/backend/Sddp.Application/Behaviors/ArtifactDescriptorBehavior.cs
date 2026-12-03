@@ -19,6 +19,7 @@ namespace Sddp.Application.Behaviors;
 public sealed class ArtifactDescriptorBehavior<TRequest, TResponse> : IPipelineBehavior<TRequest, TResponse>
     where TRequest : IProducesArtifactDescriptor<TResponse>
 {
+    private readonly IProjectStorageLock _storageLock;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IArtifactDescriptorStore _descriptorStore;
     private readonly ILogger<ArtifactDescriptorBehavior<TRequest, TResponse>> _logger;
@@ -26,8 +27,10 @@ public sealed class ArtifactDescriptorBehavior<TRequest, TResponse> : IPipelineB
     public ArtifactDescriptorBehavior(
         IUnitOfWork unitOfWork,
         IArtifactDescriptorStore descriptorStore,
+        IProjectStorageLock storageLock,
         ILogger<ArtifactDescriptorBehavior<TRequest, TResponse>> logger)
     {
+        _storageLock = storageLock;
         _unitOfWork = unitOfWork;
         _descriptorStore = descriptorStore;
         _logger = logger;
@@ -41,6 +44,9 @@ public sealed class ArtifactDescriptorBehavior<TRequest, TResponse> : IPipelineB
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(next);
 
+        // Order the commits as well as the publications: an earlier command must not
+        // replace a newer command's file after the newer database change commits.
+        await using var lease = await _storageLock.AcquireAsync(request.ProjectId, "descriptors", cancellationToken);
         var response = await (next()).ConfigureAwait(false);
 
         var artifactId = request.GetDescribedArtifactId(response);

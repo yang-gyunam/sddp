@@ -1,0 +1,6 @@
+FROM redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+
+RUN apk add --no-cache --upgrade libcrypto3=3.5.9-r2 libssl3=3.5.9-r2 zlib=1.4-r0
+COPY licenses/OpenSSL-3.5.9.txt /usr/share/licenses/openssl/LICENSE.txt
+COPY licenses/Redis-7.4.12.txt /usr/share/licenses/redis/LICENSE.txt
+COPY licenses/zlib-1.4.txt /usr/share/licenses/zlib/LICENSE.txt

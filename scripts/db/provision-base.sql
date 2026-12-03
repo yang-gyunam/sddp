@@ -4195,6 +4195,8 @@ ALTER TABLE diagrams ENABLE ALWAYS TRIGGER set_diagram_model_hash;
 -- Fire the same trigger for pre-V024 rows, leaving all document and audit fields intact.
 UPDATE diagrams SET model_hash = NULL WHERE model_hash IS NULL;
 ALTER TABLE diagrams ALTER COLUMN model_hash SET NOT NULL;
+\ir migrations/V034__quartz_cluster.sql
+
 COMMIT;
 
 \ir migrations/V025__weekly_statistics_consent.sql

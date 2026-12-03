@@ -113,12 +113,17 @@ function findConversationInSidebar(conversationId: string): {
 }
 
 export function useConversationToastRouting(params: ConversationToastRoutingParams) {
+  const receivedMessageIds = new Set<string>();
+
   function handleNewMessageToast(event: Event) {
     const message = (event as CustomEvent<Message>).detail;
     if (!message?.conversationId) return;
 
     const currentUser = getAuthState().user;
     if (!currentUser || message.sender?.id === currentUser.id) return;
+
+    if (receivedMessageIds.has(message.id)) return;
+    receivedMessageIds.add(message.id);
 
     // Skip if the active tab is already showing this conversation
     const activeTab = get(globalActiveTab);
@@ -208,6 +213,7 @@ export function useConversationToastRouting(params: ConversationToastRoutingPara
   function start(): () => void {
     window.addEventListener('sddp:new-message', handleNewMessageToast as () => void);
     return () => {
+      receivedMessageIds.clear();
       window.removeEventListener('sddp:new-message', handleNewMessageToast as () => void);
     };
   }

@@ -82,6 +82,7 @@ export interface ConversationHubCallbacks {
   onUserOffline?: (event: UserOfflineEvent) => void;
   onPresenceState?: (event: PresenceStateEvent) => void;
   onConnectionStateChange?: (connected: boolean) => void;
+  onReconnected?: () => void;
   onError?: (error: Error) => void;
   /** Called when onclose fires (all reconnect attempts exhausted) */
   onFinalDisconnect?: (error?: Error) => void;
@@ -93,6 +94,7 @@ export interface ConversationHubCallbacks {
 
 export class ConversationHubService {
   private connection: signalR.HubConnection | null = null;
+  private readonly deliveredTransitions = new Set<string>();
   private currentConversationId: string | null = null;
   private callbackSets: ConversationHubCallbacks[] = [];
   private maxReconnectAttempts = 5;
@@ -128,6 +130,13 @@ export class ConversationHubService {
       })
       .configureLogging(config.isDebugEnabled() ? signalR.LogLevel.Debug : signalR.LogLevel.Warning)
       .build();
+  }
+
+  private isReplayedTransition(id?: string | null): boolean {
+    if (!id) return false;
+    if (this.deliveredTransitions.has(id)) return true;
+    this.deliveredTransitions.add(id);
+    return false;
   }
 
   /**
@@ -197,11 +206,13 @@ export class ConversationHubService {
 
     // Conversation closed
     this.connection.on('ConversationClosed', (event: ConversationClosedEvent) => {
+      if (this.isReplayedTransition(event.deliveryId)) return;
       this.invokeCallbacks('onConversationClosed', event);
     });
 
     // DM concluded (user-targeted, removes from sidebar)
     this.connection.on('DMConcluded', (event: DMConcludedEvent) => {
+      if (this.isReplayedTransition(event.deliveryId)) return;
       removeDirectMessage(event.conversationId);
       this.invokeCallbacks('onDMConcluded', event);
     });
@@ -213,6 +224,7 @@ export class ConversationHubService {
 
     // Member removed from conversation
     this.connection.on('MemberRemoved', (event: MemberRemovedEvent) => {
+      if (this.isReplayedTransition(event.deliveryId)) return;
       this.invokeCallbacks('onMemberRemoved', event);
     });
 
@@ -269,8 +281,9 @@ export class ConversationHubService {
       showProblemsPanel();
     });
 
-    this.connection.onreconnected((connectionId: string | undefined) => {
-      void connectionId;
+    const reconnectingConnection = this.connection;
+    reconnectingConnection.onreconnected(async () => {
+      if (this.connection !== reconnectingConnection) return;
       setHubConnected(true);
       this.invokeCallbacks('onConnectionStateChange', true);
 
@@ -278,12 +291,13 @@ export class ConversationHubService {
       reportInfo('Connection restored.', { source: 'SignalR', code: 'SIGNALR_RECONNECTED' });
 
       // Refresh presence state after reconnect
-      this.connection?.invoke('GetOnlineUsers').catch(console.error);
+      reconnectingConnection.invoke('GetOnlineUsers').catch(console.error);
 
       // Rejoin the conversation if we were in one
       if (this.currentConversationId) {
-        this.joinConversation(this.currentConversationId).catch(console.error);
+        await reconnectingConnection.invoke('JoinConversation', this.currentConversationId).catch(console.error);
       }
+      if (this.connection === reconnectingConnection) this.invokeCallbacks('onReconnected');
     });
 
     this.connection.onclose((error: Error | undefined) => {
@@ -390,6 +404,7 @@ export class ConversationHubService {
 
     setHubConnected(false);
     this.currentConversationId = null;
+    this.deliveredTransitions.clear();
   }
 
   /**

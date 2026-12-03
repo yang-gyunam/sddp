@@ -62,6 +62,9 @@ export function useRealtimeBridge(params: RealtimeBridgeParams) {
   let dashboardHubCleanup: (() => void) | null = null;
   let conversationHubCleanup: (() => void) | null = null;
 
+  // A channel has one creation event. Redelivery can carry a new server timestamp.
+  const announcedChannelIds = new Set<string>();
+
   // --- Helper functions ---
 
   function parseDmProjectId(entityType?: string | null): string | null {
@@ -407,9 +410,8 @@ export function useRealtimeBridge(params: RealtimeBridgeParams) {
     };
   }
 
-  function connectConversationHub() {
-    const hubService = getConversationHubService();
-    hubService.setCallbacks({
+  function registerConversationCallbacks(hubService: ReturnType<typeof getConversationHubService>) {
+    const unsubscribe = hubService.setCallbacks({
       onDMConcluded: (event) => {
         handleDirectMessageConcludedById(event.conversationId);
         if (typeof window !== 'undefined') {
@@ -472,7 +474,8 @@ export function useRealtimeBridge(params: RealtimeBridgeParams) {
           void params.onLoadChannels(event.projectId);
         }
 
-        if (event.createdByUserId !== getAuthState().user?.id) {
+        if (event.createdByUserId !== getAuthState().user?.id && !announcedChannelIds.has(event.conversationId)) {
+          announcedChannelIds.add(event.conversationId);
           toast.info(`#${event.channelName} channel create.`);
         }
       },
@@ -550,10 +553,8 @@ export function useRealtimeBridge(params: RealtimeBridgeParams) {
         }
       },
     });
-    hubService.connect().catch((err) => {
-      console.warn('ConversationHub connection failed:', err);
-    });
     conversationHubCleanup = () => {
+      unsubscribe();
       hubService
         .disconnect()
         .catch((err) => console.warn('[App] ConversationHub disconnect failed:', err));
@@ -564,7 +565,11 @@ export function useRealtimeBridge(params: RealtimeBridgeParams) {
 
   function connect() {
     connectDashboardHub();
-    connectConversationHub();
+    const hub = getConversationHubService();
+    if (!conversationHubCleanup) registerConversationCallbacks(hub);
+    hub.connect().catch((err) => {
+      console.warn('ConversationHub connection failed:', err);
+    });
   }
 
   function disconnect() {
@@ -572,6 +577,7 @@ export function useRealtimeBridge(params: RealtimeBridgeParams) {
     dashboardHubCleanup = null;
     conversationHubCleanup?.();
     conversationHubCleanup = null;
+    announcedChannelIds.clear();
     destroyPollingFallback();
     dashboardHubDisconnected = false;
     conversationHubDisconnected = false;

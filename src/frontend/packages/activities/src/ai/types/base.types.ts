@@ -267,6 +267,16 @@ export interface AiUsageTotals {
   cacheReportedCalls: number;
   cacheHitCalls: number;
   cacheUnreportedCalls: number;
+  /** Admission wait for a model slot, in ms, over the calls that recorded it. */
+  waitMs: number;
+  maxWaitMs: number;
+  waitedCalls: number;
+  /** Calls whose model load took at least a second (a model was loaded or swapped). */
+  modelLoads: number;
+  loadMs: number;
+  /** Generation time and the output tokens of the same calls. */
+  evalMs: number;
+  evalOutputTokens: number;
 }
 export interface AiUsageGroup {
   id: string | null;

@@ -10,8 +10,8 @@ namespace Sddp.Infrastructure.Persistence.Outbox;
 /// poll. A hundred slow rows at the front of the oldest-first batch then hold every slot, and newer
 /// notifications and timeline events wait behind them. While the lease is active the processor skips
 /// the row; when it expires the handler is offered the row again and either finds its job still queued
-/// (and defers again) or schedules it anew. The lease lives in process memory on purpose: a restart
-/// clears it together with the in-memory Quartz store, so every unfinished row is rescheduled at once.
+/// (and defers again) or schedules it anew. Restarting the process clears its local polling delay.
+/// Durable Quartz trigger identities and outbox completion still apply across nodes.
 /// Registered as a singleton; one processor scope per poll shares it.
 /// </summary>
 public sealed class OutboxDeferrals(TimeProvider clock)

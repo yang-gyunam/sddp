@@ -17,9 +17,8 @@ Keep the old container until you have verified the migrated files and the matchi
 4. Start the new API with the new Compose file. Verify descriptor hashes, Git HEAD, and DB artifact
    references before removing the old container. Retain the host snapshot for rollback.
 
-The development repository provides `scripts/upgrade/preserve-api-data.sh` for this migration.
-It requires a stopped source container and new destination volume/backup directory. This operator
-script is maintained by the project maintainers; it is not a command shipped in the public application.
+Run `bash scripts/upgrade/preserve-api-data.sh <stopped-api-container> <new-volume> <new-backup-directory>`
+from the release directory. For a full deployment recovery, follow the [host backup and recovery guide](../../scripts/upgrade/README.md).
 
 Back up PostgreSQL, API files, and Gitea data together with application writes stopped. A database-only
 backup does not preserve these files. Do not use `docker compose down -v` during an upgrade: it deletes
@@ -35,21 +34,12 @@ named volumes. Changing the Compose project name also selects different volumes.
    installation has never used the privacy tool, it can initialize new directories to clear restored
    statistics consent. If a previously used journal or its matching vault is missing, recover it before
    reopening the installation so that past deletions can be replayed.
-3. On the recovery host, use Python 3.11 or later and `psql`. Configure a libpq service such as
-   `sddp-restored` that points only to the restored database. Use a maintenance role allowed to
-   read, lock, and delete affected records and create temporary tables. From the release directory,
-   substitute your paths and service name and run
-
-   ```bash
-   python3 scripts/privacy/lifecycle.py \
-     --journal /path/to/latest/privacy-journal \
-     --vault /path/to/matching/privacy-vault \
-     --product-service sddp-restored restore-replay
-   ```
-
-   The command reapplies recorded deletions and clears all restored weekly statistics consent,
-   including pending reports. Check that it succeeds and reports `"sharingRequiresFreshConsent": true`.
-   Resolve any hold, fingerprint mismatch, or other replay error before starting the API.
+3. On the recovery host, use Python 3.11 or later and `psql`. Configure a libpq service for the
+   restored database and a maintenance role that can read, lock, delete affected records and create
+   temporary tables. Run the privacy and access revocation replay described in the
+   [host backup and recovery guide](../../scripts/upgrade/README.md#recover-on-a-separate-host).
+   Replay reapplies recorded deletions and clears restored weekly statistics consent and pending
+   reports. Resolve any replay failure while the API and outbound workers are stopped.
 4. Start the API and verify `/health`, descriptor hashes, Git HEAD, and DB artifact references before
    reopening access. For versions with weekly statistics, confirm that external sharing is off and
    no saved permission remains in **Settings → System Config → Usage statistics**. A tenant

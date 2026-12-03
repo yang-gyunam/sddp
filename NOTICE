@@ -9,15 +9,16 @@ Third-Party Software Notices
 
 -- Backend Dependencies --
 
-Quartz.NET (Quartz, Quartz.Extensions.Hosting)
+Quartz.NET 3.14.0 (Quartz, Quartz.Extensions.DependencyInjection,
+  Quartz.Extensions.Hosting, Quartz.Serialization.SystemTextJson)
   License: Apache-2.0 (https://www.apache.org/licenses/LICENSE-2.0)
   Copyright: (c) Marko Lahma
 
 MediatR
   License: Apache-2.0 (v12.4.1)
   Copyright: (c) Jimmy Bogard
-  Note: Versions >= 12.5 changed to RPL-1.5 + Commercial.
-        This project uses v12.4.1 (Apache-2.0).
+  Note: This project pins v12.4.1. Dual commercial and open-source
+        licensing was introduced in v13.0.0.
 
 Dapper / Dapper.Contrib
   License: Apache-2.0
@@ -30,6 +31,16 @@ FluentValidation
 Serilog (Serilog.AspNetCore, Serilog.Sinks.Console, Serilog.Sinks.File, Serilog.Sinks.OpenTelemetry)
   License: Apache-2.0
   Copyright: (c) Serilog Contributors
+
+OpenTelemetry .NET (OpenTelemetry.*)
+  License: Apache-2.0
+  Copyright: The OpenTelemetry Authors
+  Version-specific notices: THIRD-PARTY-NOTICES.TXT in the core NuGet packages.
+  Upstream notices: https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/THIRD-PARTY-NOTICES.TXT
+
+YamlDotNet 18.1.0
+  License: MIT
+  Copyright: (c) Antoine Aubry and contributors
 
 Scriban
   License: BSD-2-Clause
@@ -55,6 +66,10 @@ StackExchange.Redis
   License: MIT
   Copyright: (c) Stack Exchange, Inc.
 
+Microsoft.AspNetCore.SignalR.StackExchangeRedis 10.0.15
+  License: MIT
+  Copyright: (c) Microsoft Corporation
+
 Microsoft.AspNetCore.*, Microsoft.EntityFrameworkCore.*, Microsoft.Extensions.*
   License: MIT
   Copyright: (c) .NET Foundation and Contributors
@@ -69,6 +84,24 @@ Monaco Editor (monaco-editor 0.56.0)
     src/frontend/packages/web/public/licenses/monaco-editor/0.56.0/ThirdPartyNotices.txt
   Frontend distributions preserve these files under:
     licenses/monaco-editor/0.56.0/
+
+DOMPurify (dompurify 3.4.17)
+  License: Apache-2.0 OR MPL-2.0
+  Copyright: (c) Cure53 and other contributors
+  License texts are included at:
+    src/frontend/packages/web/public/licenses/dompurify/3.4.17/LICENSE.txt
+    src/frontend/packages/web/public/licenses/dompurify/3.4.17/LICENSE-MPL.txt
+  Frontend distributions preserve these files under:
+    licenses/dompurify/3.4.17/
+
+Svelte Toolbelt (svelte-toolbelt 0.10.6)
+  License: MIT
+  Copyright: (c) 2024 Hunter Johnston
+  Copyright: (c) 2024 Thomas G. Lopes
+  License text is included at:
+    src/frontend/packages/web/public/licenses/svelte-toolbelt/0.10.6/LICENSE.txt
+  Frontend distributions preserve this file under:
+    licenses/svelte-toolbelt/0.10.6/
 
 Svelte
   License: MIT
@@ -94,13 +127,9 @@ bits-ui
   License: MIT
   Copyright: (c) .NET Foundation and Contributors
 
-markdown-it
-  License: MIT
-  Copyright: (c) Vitaly Puzrin, Alex Kocharin
-
 -- Icons --
 
-Lucide Icons (SVG paths embedded in Icon.svelte)
+Lucide Icons (embedded SVG paths and the lucide 1.25.0 package)
   License: ISC (https://lucide.dev/license)
   Copyright: (c) Lucide Contributors
 
@@ -108,11 +137,68 @@ VS Code Codicons (SVG paths embedded in Icon.svelte)
   License: CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
   Copyright: (c) Microsoft Corporation
 
--- Infrastructure (not bundled, user-provided) --
+-- Bundled Web Runtime --
 
-.NET Aspire Dashboard (mcr.microsoft.com/dotnet/aspire-dashboard)
+Nginx 1.31.10
+  This product contains software provided by Nginx, Inc. and its contributors.
+  License: BSD-2-Clause
+  The complete upstream notice, license and disclaimer are distributed at
+    src/frontend/packages/web/public/licenses/nginx/1.31.10/LICENSE.txt
+  and hosted in the built web application at
+    licenses/nginx/1.31.10/LICENSE.txt
+
+libmaxminddb 1.13.3 (Alpine libmaxminddb-libs 1.13.3-r0)
+  License: Apache-2.0
+  Upstream LICENSE and NOTICE are distributed in
+    src/frontend/packages/web/public/licenses/libmaxminddb/1.13.3/
+  and hosted in the built web application at
+    licenses/libmaxminddb/1.13.3/
+
+-- External Infrastructure (separate Compose images) --
+
+Alpine security update packages
+  libxml2 2.13.9-r5 (MIT): web, TLS and local Gitea images, /usr/share/licenses/libxml2/LICENSE.txt
+  zlib 1.4-r0 (Zlib): web, TLS and local Redis images, /usr/share/licenses/zlib/LICENSE.txt
+  OpenSSL 3.5.9-r2 (Apache-2.0): local Redis image, /usr/share/licenses/openssl/LICENSE.txt
+  OpenSSL 3.5.9-r1 (Apache-2.0): local Gitea image, /usr/share/licenses/openssl/LICENSE.txt
+
+Redis Community Edition (redis:7.4.12-alpine)
+  License: RSALv2 OR SSPLv1
+  Local image notice: /usr/share/licenses/redis/LICENSE.txt
+  Upstream license: https://github.com/redis/redis/blob/7.4.12/LICENSE.txt
+
+pgvector (pgvector/pgvector:0.8.7-pg16)
+  License: PostgreSQL
+  Upstream license: https://github.com/pgvector/pgvector/blob/v0.8.7/LICENSE
+  Locally built PostgreSQL image: Debian PAM notices in /usr/share/doc/libpam*/
+  gosu (Apache-2.0), linked module and Go notices in /usr/share/licenses/gosu/
+
+Speaches transcription modules (0.8.3)
+  License: MIT
+  Copyright: (c) 2024 Fedir Zadniprovskyi
+  Upstream license: https://github.com/speaches-ai/speaches/blob/v0.8.3/LICENSE
+  Local image notice: /usr/share/licenses/speaches/LICENSE
+
+FFmpeg 9.1 (Whisper image)
+  License: LGPL-2.1-or-later, shared libraries
+  Source: https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
+  Local image notice: /usr/share/licenses/ffmpeg/LICENSE
+
+CTranslate2 4.5.0 and ONNX Runtime 1.22.1 (Whisper image)
+  License: MIT
+  ONNX Runtime license and third-party notices: python/onnxruntime/ in the image work directory
+  AMD64 CTranslate2, spdlog and cpu_features notices: /usr/share/licenses/ctranslate2/
+
+.NET Aspire Dashboard 17.0.0 (mcr.microsoft.com/aspire/dashboard)
   License: MIT
   Copyright: (c) .NET Foundation and Contributors
+  Upstream license: https://raw.githubusercontent.com/microsoft/aspire/v17.0.0/LICENSE.TXT
+
+Gitea (gitea/gitea:28.4.0)
+  License: MIT
+  Copyright: (c) 2016 The Gitea Authors
+  Copyright: (c) 2015 The Gogs Authors
+  Upstream license: https://raw.githubusercontent.com/go-gitea/gitea/v28.4.0/LICENSE
 
 Ollama
   License: MIT

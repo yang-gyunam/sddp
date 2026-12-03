@@ -1,3 +1,4 @@
+using Sddp.Infrastructure.Persistence.Outbox;
 using Microsoft.AspNetCore.SignalR;
 using Sddp.Abstractions.Interfaces;
 
@@ -11,13 +12,19 @@ public class SpecNotificationService : ISpecNotificationService
 {
     private readonly IHubContext<DashboardHub> _hubContext;
     private readonly ILogger<SpecNotificationService> _logger;
+    private readonly IUnitOfWork _work;
+
+    private readonly OutboxDeliveryContext? _delivery;
 
     public SpecNotificationService(
         IHubContext<DashboardHub> hubContext,
-        ILogger<SpecNotificationService> logger)
+        ILogger<SpecNotificationService> logger, IUnitOfWork work,
+        OutboxDeliveryContext? delivery = null)
     {
+        _delivery = delivery;
         _hubContext = hubContext;
         _logger = logger;
+        _work = work;
     }
 
     public async Task NotifySpecStatusChangedAsync(
@@ -32,6 +39,7 @@ public class SpecNotificationService : ISpecNotificationService
     {
         var payload = new
         {
+            deliveryId = _delivery?.Id,
             specId,
             tenantId,
             projectId,
@@ -42,14 +50,9 @@ public class SpecNotificationService : ISpecNotificationService
             timestamp = DateTimeOffset.UtcNow
         };
 
-        // Send to project subscribers.
-        var projectGroup = $"dashboard:project:{projectId}";
-        await _hubContext.Clients.Group(projectGroup)
-            .SendAsync("SpecStatusChanged", payload, cancellationToken);
-
-        // Also send to system dashboard subscribers.
-        await _hubContext.Clients.Group("dashboard:system")
-            .SendAsync("SpecStatusChanged", payload, cancellationToken);
+        var groups = await ProjectRealtimeAudience.DashboardGroupsAsync(_work, tenantId, projectId, cancellationToken);
+        if (groups.Count == 0) return;
+        await _hubContext.Clients.Groups(groups).SendAsync("SpecStatusChanged", payload, cancellationToken);
 
         _logger.LogInformation(
             "SpecStatusChanged notification sent: Spec {SpecId} {FromStatus} → {ToStatus} (Project: {ProjectId})",

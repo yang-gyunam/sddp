@@ -8,6 +8,7 @@
    */
 
   import WeeklyStatisticsSection from './WeeklyStatisticsSection.svelte';
+  import ServerBackupSettings from './ServerBackupSettings.svelte';
   import GitConnectionsSettingsSection from './GitConnectionsSettingsSection.svelte';
   import { untrack } from 'svelte';
   import { SettingItem, ConfirmResetModal } from '../idioms';
@@ -339,6 +340,12 @@
         />
       {/snippet}
     </PageHeader>
+
+    {#if effectiveTenantId}
+      {#key effectiveTenantId}
+        <ServerBackupSettings tenantId={effectiveTenantId} />
+      {/key}
+    {/if}
 
     {#if config}
       <SidebarDetailLayout

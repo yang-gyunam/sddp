@@ -2,7 +2,46 @@
 
 All notable changes to this project will be documented in this file.
 
-## [v0.8.1] - 2026-11-28
+## [v0.9.0] - 2026-12-03
+
+### Security
+
+- Update the Alpine images to Nginx 1.31.10 for the web and Redis 7.4.12.
+- Base the database image on Ubuntu 24.04 with PostgreSQL 16.16 and pgvector 0.8.7 from the PostgreSQL APT repository. [Move PostgreSQL to the Ubuntu 24.04 image](scripts/upgrade/README.md#move-postgresql-to-the-ubuntu-2404-image)
+- Update `ws` on both supported version lines and `cross-spawn` in development tools to address WebSocket denial of service and Windows command injection advisories. [WebSocket advisory](https://github.com/websockets/ws/security/advisories/GHSA-37g9-w4hg-h9qr) · [Windows advisory](https://github.com/moxystudio/node-cross-spawn/security/advisories/GHSA-ghv9-86vm-4v8m)
+- Update the optional Gitea tools profile to 28.4.0 and remove the unused SQLite command-line tool from the running container. Back up Gitea data and configuration before upgrading. [Upgrade guide](docs/public-guide.md#upgrade-free-08x-to-090)
+- Build the CPU-only Whisper image locally with FFmpeg 9.1 and pinned Python dependencies. Reuse the existing model volume. [Speech-to-text setup](docs/public-guide.md#quick-start-docker-only)
+
+### Server configuration and availability
+
+- Check the effective API configuration before startup with `--check-server-config` and enforce the reviewed fingerprint with `--require-config-fingerprint`.
+- Return HTTP 503 from `/health` when the API cannot authenticate to or reach Redis.
+- Store login rate limits and conversation presence in Redis. Free supports a single API instance with Docker Compose.
+- Start a new Docker installation with `make docker-setup`. The app status bar shows `FREE` next to the version. [Docker quick start](docs/public-guide.md#quick-start-docker-only)
+
+### Project access and background work
+
+- Check active project membership in PostgreSQL and apply access changes to open hub connections.
+- Claim pending events in PostgreSQL before dispatch and use stable delivery IDs to suppress repeated notifications on supported paths.
+- Store scheduler triggers in PostgreSQL so scheduled work survives an API restart.
+
+### Backup, recovery, and snapshots
+
+- Use the host backup tools to capture a consistent generation, verify a restore, and store or recover an encrypted offsite copy. [Host backup and recovery](scripts/upgrade/README.md)
+- Reapply recorded privacy changes and access revocations before reopening a restored installation.
+- Request server backups and restore verification from System Settings or `sddp-cli backup`. The host worker can continue with the API offline.
+- Run `sddp-cli backup restore` on the recovery host to restore from a local backup generation or a remote backup receipt while the original API is offline. [Recover on a separate host](scripts/upgrade/README.md#recover-on-a-separate-host)
+- Use `sddp-cli snapshot` to list, create, and restore project snapshots through the same API as Project Settings. Restoring requires confirmation and creates a safety snapshot first.
+
+### Upgrades and compatibility
+
+- Upgrade from the Free 0.8.1 schema in a maintenance window. Stop the old API and workers before applying V034. Free minimum installations on one host can use the supplied [writer fence checker](scripts/upgrade/README.md#fence-a-free-minimum-installation-on-one-host). Take a new backup after reopening and reapplying the fence. [Free 0.9.0 upgrade](docs/public-guide.md#upgrade-free-08x-to-090)
+- Move the database with `scripts/upgrade/transition-postgres.py` before applying V034. The Compose file uses the new volumes `postgres_ubuntu_data` and `postgres_ubuntu_tablespace` and keeps the old volumes unchanged for rollback. The new database image refuses to start on a data directory created by the old image.
+- Backups record `installedRelease.schemaVersion` and `database.sizeBytes`. The existing `release` field still names the version of the backup tools.
+- Set `SDDP_REQUIRED_SCHEMA_VERSION=34` on candidate APIs and renew the approved configuration fingerprint before reopening traffic.
+- During later sequential upgrades, older senders can omit delivery IDs and some notifications can appear more than once.
+
+## [v0.8.1] - 2026-12-01
 
 ### Specifications
 

@@ -98,6 +98,10 @@ public class ExceptionHandlingMiddleware
                 HttpStatusCode.Forbidden,
                 ApiResponse<object>.Fail(notAllowed.ErrorCode, notAllowed.Message)),
 
+            ProjectStorageUnavailableException storage => (
+                HttpStatusCode.ServiceUnavailable,
+                ApiResponse<object>.Fail(storage.ErrorCode, storage.Message)),
+
             SddpException sddp => (
                 HttpStatusCode.BadRequest,
                 ApiResponse<object>.Fail(sddp.ErrorCode, sddp.Message)),

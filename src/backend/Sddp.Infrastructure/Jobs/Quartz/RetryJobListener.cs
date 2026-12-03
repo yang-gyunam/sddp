@@ -62,7 +62,8 @@ public class RetryJobListener : IJobListener
         newDataMap.Put(RetryCountKey, (currentRetry + 1).ToString());
 
         var retryJob = JobBuilder.Create(context.JobDetail.JobType)
-            .WithIdentity($"{context.JobDetail.Key.Name}-retry{currentRetry + 1}")
+            .WithIdentity($"{context.JobDetail.Key.Name}-retry{currentRetry + 1}", context.JobDetail.Key.Group)
+            .RequestRecovery()
             .UsingJobData(newDataMap)
             .StoreDurably(false)
             .Build();
@@ -72,7 +73,15 @@ public class RetryJobListener : IJobListener
             .StartAt(DateTimeOffset.UtcNow.Add(delay))
             .Build();
 
-        await (context.Scheduler.ScheduleJob(retryJob, retryTrigger, cancellationToken)).ConfigureAwait(false);
+        try
+        {
+            await context.Scheduler.ScheduleJob(retryJob, retryTrigger, cancellationToken).ConfigureAwait(false);
+        }
+        catch (JobPersistenceException duplicate) when (duplicate.GetBaseException() is ObjectAlreadyExistsException)
+        {
+            // Recovery can replay the listener after the same retry was committed on the lost node.
+            _logger.LogDebug("Retry {JobKey} already scheduled", retryJob.Key);
+        }
     }
 
     private static TimeSpan GetRetryDelay(JobDataMap dataMap, int currentRetry)

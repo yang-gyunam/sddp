@@ -4,3 +4,37 @@ GET {{Sddp.Api_HostAddress}}/weatherforecast/
 Accept: application/json
 
 ###
+@operatorTenant = 00000000-0000-0000-0010-000000000001
+@backupJob = 20000000-0000-4000-8000-000000000001
+@verificationJob = 20000000-0000-4000-8000-000000000002
+
+### List server backup jobs
+GET {{Sddp.Api_HostAddress}}/api/admin/recovery-jobs
+Authorization: Bearer {{operatorToken}}
+X-Tenant-Id: {{operatorTenant}}
+
+### Queue server backup
+POST {{Sddp.Api_HostAddress}}/api/admin/recovery-jobs
+Authorization: Bearer {{operatorToken}}
+X-Tenant-Id: {{operatorTenant}}
+Content-Type: application/json
+
+{"id":"{{backupJob}}","kind":"backup"}
+
+### Inspect backup job
+GET {{Sddp.Api_HostAddress}}/api/admin/recovery-jobs/{{backupJob}}
+Authorization: Bearer {{operatorToken}}
+X-Tenant-Id: {{operatorTenant}}
+
+### Queue verification after the host has completed the backup
+POST {{Sddp.Api_HostAddress}}/api/admin/recovery-jobs
+Authorization: Bearer {{operatorToken}}
+X-Tenant-Id: {{operatorTenant}}
+Content-Type: application/json
+
+{"id":"{{verificationJob}}","kind":"verify","generationId":"{{backupJob}}"}
+
+### Inspect unknown job (404)
+GET {{Sddp.Api_HostAddress}}/api/admin/recovery-jobs/21000000-0000-4000-8000-000000000999
+Authorization: Bearer {{operatorToken}}
+X-Tenant-Id: {{operatorTenant}}

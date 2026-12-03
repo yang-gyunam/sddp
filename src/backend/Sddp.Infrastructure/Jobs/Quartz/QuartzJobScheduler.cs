@@ -30,6 +30,7 @@ public class QuartzJobScheduler : IJobScheduler
 
         var job = JobBuilder.Create(typeof(TJob))
             .WithIdentity(jobKey)
+            .RequestRecovery()
             .UsingJobData(jobDataMap)
             .StoreDurably(false)
             .Build();

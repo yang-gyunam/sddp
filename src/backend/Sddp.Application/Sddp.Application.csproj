@@ -10,7 +10,7 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0-preview.1.25080.5" />
     <PackageReference Include="FluentValidation" Version="12.1.1" />
     <PackageReference Include="FluentValidation.DependencyInjectionExtensions" Version="12.1.1" />
-    <!-- WARNING: MediatR >= 12.5 changed to RPL-1.5 + Commercial license. Do NOT upgrade without legal review. -->
+    <!-- MediatR v13.0.0 introduced dual commercial and open-source licensing. Review licensing with legal before upgrading the pinned package. -->
     <PackageReference Include="MediatR" Version="[12.4.1]" />
   </ItemGroup>
 

@@ -13,6 +13,7 @@ import { problems } from '@sddp/shell/stores';
 // ============================================
 
 export interface SpecStatusChangedPayload {
+  deliveryId?: string | null;
   specId: string;
   tenantId: string;
   projectId: string;
@@ -52,6 +53,7 @@ export interface DashboardHubCallbacks {
 
 export class DashboardHubService {
   private connection: signalR.HubConnection | null = null;
+  private readonly deliveredSpecTransitions = new Set<string>();
   private currentView: string | null = null;
   private currentProjectId: string | null = null;
   private callbacks: DashboardHubCallbacks = {};
@@ -102,7 +104,12 @@ export class DashboardHubService {
     });
 
     this.connection.on('SpecStatusChanged', (payload: SpecStatusChangedPayload) => {
-      this.callbacks.onSpecStatusChanged?.(payload);
+      if (!this.callbacks.onSpecStatusChanged) return;
+      if (payload.deliveryId) {
+        if (this.deliveredSpecTransitions.has(payload.deliveryId)) return;
+        this.deliveredSpecTransitions.add(payload.deliveryId);
+      }
+      this.callbacks.onSpecStatusChanged(payload);
     });
 
     this.connection.on('NewNotification', (payload: NotificationPayload) => {
@@ -202,6 +209,7 @@ export class DashboardHubService {
    * Disconnect from the SignalR hub
    */
   async disconnect(): Promise<void> {
+    this.deliveredSpecTransitions.clear();
     if (this.currentView) {
       await this.unsubscribeDashboard().catch(() => {
         // Ignore errors when unsubscribing during disconnect

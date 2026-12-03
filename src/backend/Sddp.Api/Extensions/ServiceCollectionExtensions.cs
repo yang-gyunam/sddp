@@ -12,6 +12,7 @@ using OpenTelemetry.Trace;
 using Quartz;
 using Sddp.Abstractions.Interfaces;
 using Sddp.Api.Constants;
+using Sddp.Api.HealthChecks;
 using Sddp.Api.Services;
 using StackExchange.Redis;
 using Sddp.Application.Services;
@@ -94,6 +95,7 @@ public static partial class ServiceCollectionExtensions
         services.AddScoped<IGitRepositoryAccess, GitRepositoryAccess>();
         services.AddHttpClient<IGitRemoteInspector, GitRemoteInspector>(client => client.Timeout = TimeSpan.FromSeconds(15))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        services.AddScoped<IProjectStorageLock, PostgresProjectStorageLock>();
         services.AddScoped<IArtifactRepositoryService, GitArtifactRepositoryService>();
         services.AddScoped<IRepositoryConnectionChecker, GitRepositoryConnectionChecker>();
         services.AddScoped<GitProjectFileRepository>();
@@ -107,6 +109,7 @@ public static partial class ServiceCollectionExtensions
         services.AddScoped<IArtifactDescriptorStore, FileArtifactDescriptorStore>();
 
         // Outbox
+        services.AddScoped<OutboxDeliveryContext>();
         services.AddScoped<IOutboxProcessor, OutboxProcessor>();
         // One lease registry per process: each poll's processor scope must see the rows earlier polls deferred.
         services.AddSingleton(sp => new OutboxDeferrals(sp.GetService<TimeProvider>() ?? TimeProvider.System));
@@ -239,10 +242,7 @@ public static partial class ServiceCollectionExtensions
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        var corsSection = configuration.GetSection("Cors");
-        var configuredOrigins = corsSection.GetSection("AllowedOrigins").Get<string[]>() ?? [];
-        var defaultOrigins = new[] { "http://localhost:3500", "http://localhost:5173", "http://localhost:9010" };
-        var allowedOrigins = BuildAllowedOrigins(configuredOrigins, defaultOrigins);
+        var allowedOrigins = ResolveAllowedOrigins(configuration);
 
         services.AddCors(options =>
         {
@@ -276,8 +276,10 @@ public static partial class ServiceCollectionExtensions
         return services;
     }
 
-    private static string[] BuildAllowedOrigins(string[] configuredOrigins, string[] defaultOrigins)
+    internal static string[] ResolveAllowedOrigins(IConfiguration configuration)
     {
+        var configuredOrigins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+        var defaultOrigins = new[] { "http://localhost:3500", "http://localhost:5173", "http://localhost:9010" };
         var baseOrigins = configuredOrigins.Length > 0 ? configuredOrigins : defaultOrigins;
         var resolved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -374,16 +376,31 @@ public static partial class ServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Registers Quartz.NET background jobs (RAMJobStore)
+    /// Registers Quartz.NET background jobs persisted in PostgreSQL.
     /// </summary>
-    public static IServiceCollection AddQuartzServices(this IServiceCollection services)
+    internal static IServiceCollection AddQuartzServices(this IServiceCollection services, IConfiguration configuration,
+        Action<SchedulerBuilder.PersistentStoreOptions>? configureCluster)
     {
         // SLA monitoring remains available independently of AI module registration.
         services.AddScoped<ApprovalSlaMonitorJob>();
+        services.Configure<QuartzOptions>(options =>
+        {
+            options.Scheduling.IgnoreDuplicates = true;
+            options.Scheduling.OverWriteExistingData = false;
+        });
         services.AddQuartz(q =>
         {
             q.UseSimpleTypeLoader();
-            q.UseInMemoryStore();
+            q.SchedulerName = "SDDP";
+            q.SchedulerId = configureCluster is null ? "NON_CLUSTERED" : "AUTO";
+            q.UsePersistentStore(store =>
+            {
+                store.UseProperties = true;
+                store.UsePostgres(configuration.GetConnectionString("DefaultConnection")
+                    ?? throw new InvalidOperationException("DefaultConnection is required for scheduling."));
+                store.UseSystemTextJsonSerializer();
+                configureCluster?.Invoke(store);
+            });
 
             q.UseDefaultThreadPool(tp =>
             {
@@ -392,7 +409,7 @@ public static partial class ServiceCollectionExtensions
 
             // Recurring: Approval SLA monitor (every 15 minutes)
             var slaJobKey = new JobKey("approval-sla-monitor");
-            q.AddJob<ApprovalSlaMonitorQuartzJob>(opts => opts.WithIdentity(slaJobKey).StoreDurably());
+            q.AddJob<ApprovalSlaMonitorQuartzJob>(opts => opts.WithIdentity(slaJobKey).RequestRecovery().StoreDurably());
             q.AddTrigger(opts => opts
                 .ForJob(slaJobKey)
                 .WithIdentity("approval-sla-monitor-trigger")
@@ -402,10 +419,17 @@ public static partial class ServiceCollectionExtensions
             q.AddJobListener<RetryJobListener>();
         });
 
-        services.AddQuartzHostedService(options =>
+        if (SchemaVersionHealthCheck.ReadRequiredVersion(configuration) > 0)
         {
-            options.WaitForJobsToComplete = true;
-        });
+            services.Configure<QuartzHostedServiceOptions>(options => options.WaitForJobsToComplete = true);
+            services.AddSingleton<QuartzHostedService>();
+            services.AddSingleton<DatabaseReadinessHealthCheck>();
+            services.AddHostedService<SchemaGatedQuartzService>();
+        }
+        else
+        {
+            services.AddQuartzHostedService(options => options.WaitForJobsToComplete = true);
+        }
 
         // IJobScheduler abstraction
         services.AddSingleton<IJobScheduler, QuartzJobScheduler>();

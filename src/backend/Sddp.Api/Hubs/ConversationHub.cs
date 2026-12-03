@@ -4,6 +4,7 @@ using Sddp.Abstractions.DTOs;
 using Sddp.Abstractions.Enums;
 using Sddp.Abstractions.Interfaces;
 using Sddp.Abstractions.ValueObjects;
+using Sddp.Api.Authorization;
 using Sddp.Domain.Entities;
 using Sddp.Api.Services;
 using StackExchange.Redis;
@@ -39,12 +40,14 @@ public class ConversationHub : Hub
         var userId = GetUserId();
         if (userId is not null)
         {
-            var isFirstConnection = _presenceTracker.UserConnected(userId, Context.ConnectionId);
+            var tenant = GetTenantId().ToString();
+            await Groups.AddToGroupAsync(Context.ConnectionId, "presence:" + tenant);
+            var isFirstConnection = await _presenceTracker.UserConnectedAsync(tenant, userId, Context.ConnectionId);
 
             // Notify other users only when this is the first active connection
             if (isFirstConnection)
             {
-                await Clients.Others.SendAsync("UserOnline", new
+                await NotifyTenantAsync("UserOnline", new
                 {
                     UserId = userId,
                     Timestamp = DateTimeOffset.UtcNow
@@ -54,7 +57,7 @@ public class ConversationHub : Hub
             // Send the full online-user list to the current caller
             await Clients.Caller.SendAsync("PresenceState", new
             {
-                OnlineUserIds = _presenceTracker.GetOnlineUsers(),
+                OnlineUserIds = await _presenceTracker.GetOnlineUsersAsync(GetTenantId().ToString()),
                 Timestamp = DateTimeOffset.UtcNow
             });
 
@@ -71,58 +74,7 @@ public class ConversationHub : Hub
     /// </summary>
     public async Task JoinConversation(string conversationId)
     {
-        var userId = GetUserId();
-        if (userId is null)
-        {
-            throw new HubException("User not authenticated");
-        }
-
-        if (!GlobalUniqueId.TryParse(conversationId, out var convId))
-        {
-            throw new HubException("Invalid conversation ID");
-        }
-
-        var tenantId = GetTenantId();
-        var uid = GlobalUniqueId.Parse(userId);
-
-        // Verify that the conversation exists, matches the tenant, and is active
-        using var scope = _scopeFactory.CreateScope();
-        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
-        var conversationRepo = unitOfWork.Repository<Conversation>();
-        var memberRepo = unitOfWork.Repository<ConversationMember>();
-
-        var cancellationToken = Context.ConnectionAborted;
-
-        var conversation = await conversationRepo.GetByIdAsync(convId, cancellationToken);
-        if (conversation is null || conversation.TenantId != tenantId || !conversation.IsActive)
-        {
-            throw new HubException("Conversation not found");
-        }
-
-        // The caller must be an active member, or the conversation must be public
-        var members = await memberRepo.FindAsync(
-            m => m.ConversationId == convId && m.UserId == uid && m.IsActive,
-            cancellationToken);
-        var isMember = members.Any();
-
-        if (!isMember && conversation.Visibility != ConversationVisibility.Public)
-        {
-            throw new HubException("Access denied: not a member of this conversation");
-        }
-
-        var groupName = GetGroupName(conversationId);
-        await Groups.AddToGroupAsync(Context.ConnectionId, groupName);
-
-        _logger.LogInformation(
-            "User {UserId} joined conversation {ConversationId}",
-            userId, conversationId);
-
-        // Notify the other participants that the user joined
-        await Clients.OthersInGroup(groupName).SendAsync("UserJoined", new
-        {
-            UserId = userId,
-            Timestamp = DateTimeOffset.UtcNow
-        });
+        await ChangeConversationSubscriptionAsync(conversationId, join: true);
     }
 
     /// <summary>
@@ -130,59 +82,105 @@ public class ConversationHub : Hub
     /// </summary>
     public async Task LeaveConversation(string conversationId)
     {
-        var userId = GetUserId();
-        if (userId is null)
-        {
-            throw new HubException("User not authenticated");
-        }
-
-        var groupName = GetGroupName(conversationId);
-        await Groups.RemoveFromGroupAsync(Context.ConnectionId, groupName);
-
-        _logger.LogInformation(
-            "User {UserId} left conversation {ConversationId}",
-            userId, conversationId);
-
-        // Notify the other participants that the user left
-        await Clients.OthersInGroup(groupName).SendAsync("UserLeft", new
-        {
-            UserId = userId,
-            Timestamp = DateTimeOffset.UtcNow
-        });
+        await ChangeConversationSubscriptionAsync(conversationId, join: false);
     }
 
     /// <summary>
     /// Broadcasts that typing has started
     /// </summary>
-    public async Task StartTyping(string conversationId)
-    {
-        var userId = GetUserId();
-        if (userId is null) return;
-
-        var groupName = GetGroupName(conversationId);
-        await Clients.OthersInGroup(groupName).SendAsync("UserTyping", new
-        {
-            UserId = userId,
-            IsTyping = true,
-            Timestamp = DateTimeOffset.UtcNow
-        });
-    }
+    public Task StartTyping(string conversationId) => SendTypingAsync(conversationId, true);
 
     /// <summary>
     /// Broadcasts that typing has stopped
     /// </summary>
-    public async Task StopTyping(string conversationId)
-    {
-        var userId = GetUserId();
-        if (userId is null) return;
+    public Task StopTyping(string conversationId) => SendTypingAsync(conversationId, false);
 
-        var groupName = GetGroupName(conversationId);
-        await Clients.OthersInGroup(groupName).SendAsync("UserTyping", new
+    private async Task ChangeConversationSubscriptionAsync(string conversationId, bool join)
+    {
+        var userId = GetUserId() ?? throw new HubException("User not authenticated");
+        var user = GlobalUniqueId.Parse(userId);
+        using var scope = _scopeFactory.CreateScope();
+        var work = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        Conversation conversation;
+        try
+        {
+            conversation = await ReadAuthorizedConversationAsync(scope.ServiceProvider, work, conversationId, user);
+        }
+        catch (HubException) when (!join && GlobalUniqueId.TryParse(conversationId, out var formerId))
+        {
+            // Leaving cleans up this caller's own connection even when access has since ended.
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, ProjectRealtimeAudience.ConversationGroup(formerId, false, user));
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, ProjectRealtimeAudience.ConversationGroup(formerId, true, user));
+            return;
+        }
+        var group = ProjectRealtimeAudience.ConversationGroup(conversation.Id, conversation.ProjectId.HasValue, user);
+        if (join)
+            await Groups.AddToGroupAsync(Context.ConnectionId, group);
+        else
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, group);
+        await SendConversationPresenceAsync(work, conversation, user, join ? "UserJoined" : "UserLeft",
+            new { UserId = userId, Timestamp = DateTimeOffset.UtcNow });
+    }
+
+    private async Task SendTypingAsync(string conversationId, bool isTyping)
+    {
+        if (GetUserId() is not { } userId) return;
+        var user = GlobalUniqueId.Parse(userId);
+        using var scope = _scopeFactory.CreateScope();
+        var work = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var conversation = await ReadAuthorizedConversationAsync(scope.ServiceProvider, work, conversationId, user);
+        await SendConversationPresenceAsync(work, conversation, user, "UserTyping", new
         {
             UserId = userId,
-            IsTyping = false,
+            IsTyping = isTyping,
             Timestamp = DateTimeOffset.UtcNow
         });
+    }
+
+    private async Task<Conversation> ReadAuthorizedConversationAsync(IServiceProvider services,
+        IUnitOfWork work, string conversationId, GlobalUniqueId user)
+    {
+        if (!GlobalUniqueId.TryParse(conversationId, out var id)) throw new HubException("Invalid conversation ID");
+        var tenant = GetTenantId();
+        var ct = Context.ConnectionAborted;
+        var conversation = await work.Repository<Conversation>().GetByIdAsync(id, ct);
+        if (conversation is not { IsActive: true } || conversation.TenantId != tenant)
+            throw new HubException("Conversation not found");
+
+        if (conversation.ProjectId is { } project &&
+            await ProjectRealtimeAudience.CountProjectMembershipsAsync(work, project, user, ct) == 0 &&
+            !await ProjectRealtimeAudience.IsTenantAdminAsync(services.GetRequiredService<IScopedAuthorizationService>(), tenant, user, ct))
+            throw new HubException("Conversation not found");
+
+        if (conversation.Visibility != ConversationVisibility.Public &&
+            !(await work.Repository<ConversationMember>().FindAsync(
+                member => member.ConversationId == id && member.UserId == user && member.IsActive, ct)).Any())
+            throw new HubException("Access denied: not a member of this conversation");
+
+        return conversation;
+    }
+
+    private async Task SendConversationPresenceAsync(IUnitOfWork work, Conversation conversation,
+        GlobalUniqueId actor, string method, object payload)
+    {
+        var ct = Context.ConnectionAborted;
+        if (conversation.ProjectId is not { } projectId)
+        {
+            await Clients.OthersInGroup(GetGroupName(conversation.Id.ToString())).SendAsync(method, payload, ct);
+            return;
+        }
+
+        var allowed = await ProjectRealtimeAudience.ProjectReadersAsync(work, conversation.TenantId, projectId, ct);
+        IEnumerable<GlobalUniqueId> recipients = allowed;
+        if (conversation.Visibility != ConversationVisibility.Public)
+        {
+            var members = await work.Repository<ConversationMember>().FindAsync(
+                member => member.ConversationId == conversation.Id && member.IsActive, ct);
+            recipients = recipients.Intersect(members.Select(member => member.UserId));
+        }
+        var groups = recipients.Where(user => user != actor)
+            .Select(user => ProjectRealtimeAudience.ConversationGroup(conversation.Id, true, user)).ToArray();
+        if (groups.Length != 0) await Clients.Groups(groups).SendAsync(method, payload, ct);
     }
 
     /// <summary>
@@ -193,12 +191,12 @@ public class ConversationHub : Hub
         var userId = GetUserId();
         if (userId is not null)
         {
-            var isLastConnection = _presenceTracker.UserDisconnected(userId, Context.ConnectionId);
+            var isLastConnection = await _presenceTracker.UserDisconnectedAsync(GetTenantId().ToString(), userId, Context.ConnectionId);
 
             // Notify others when the final connection closes
             if (isLastConnection)
             {
-                await Clients.Others.SendAsync("UserOffline", new
+                await NotifyTenantAsync("UserOffline", new
                 {
                     UserId = userId,
                     Timestamp = DateTimeOffset.UtcNow
@@ -220,10 +218,13 @@ public class ConversationHub : Hub
     {
         await Clients.Caller.SendAsync("PresenceState", new
         {
-            OnlineUserIds = _presenceTracker.GetOnlineUsers(),
+            OnlineUserIds = await _presenceTracker.GetOnlineUsersAsync(GetTenantId().ToString()),
             Timestamp = DateTimeOffset.UtcNow
         });
     }
+
+    private Task NotifyTenantAsync(string method, object payload) =>
+        Clients.OthersInGroup("presence:" + GetTenantId()).SendAsync(method, payload);
 
     /// <summary>
     /// Sends a conversation invitation (Owner/Moderator -> target user)
@@ -287,20 +288,15 @@ public class ConversationHub : Hub
 
         var projectIdStr = conversation.ProjectId?.ToString();
 
-        // Send invitation to all connections of the target user
-        var targetConnections = _presenceTracker.GetConnectionIds(targetUserId);
-        if (targetConnections.Count > 0)
+        await Clients.User(targetUid.ToString()).SendAsync("ConversationInvitation", new
         {
-            await Clients.Clients(targetConnections).SendAsync("ConversationInvitation", new
-            {
-                ConversationId = conversationId,
-                ConversationName = conversation.Name,
-                InviterUserId = userId,
-                InviterName = Context.User?.FindFirst("name")?.Value ?? "Unknown",
-                ProjectId = projectIdStr,
-                Timestamp = DateTimeOffset.UtcNow
-            });
-        }
+            ConversationId = conversationId,
+            ConversationName = conversation.Name,
+            InviterUserId = userId,
+            InviterName = Context.User?.FindFirst("name")?.Value ?? "Unknown",
+            ProjectId = projectIdStr,
+            Timestamp = DateTimeOffset.UtcNow
+        });
     }
 
     /// <summary>
@@ -387,8 +383,8 @@ public class ConversationHub : Hub
             // else: already an active member, ignore
 
             // Add all accepter connections to the SignalR group so they receive real-time messages
-            var groupName = GetGroupName(conversationId);
-            var acceptorConnections = _presenceTracker.GetConnectionIds(userId);
+            var groupName = ProjectRealtimeAudience.ConversationGroup(convId, conversation.ProjectId.HasValue, uid);
+            var acceptorConnections = await _presenceTracker.GetConnectionIdsAsync(tenantId.ToString(), userId);
             foreach (var connId in acceptorConnections)
             {
                 await Groups.AddToGroupAsync(connId, groupName);
@@ -397,7 +393,13 @@ public class ConversationHub : Hub
             // Group membership can outlive authorization until the removal outbox is delivered.
             var activeMembers = await memberRepo.FindAsync(
                 m => m.ConversationId == convId && m.IsActive, cancellationToken);
-            await Clients.Users(activeMembers.Select(m => m.UserId.ToString()).Distinct().ToList()).SendAsync("MemberJoined", new
+            var recipients = activeMembers.Select(member => member.UserId).Distinct();
+            if (conversation.ProjectId is { } projectId)
+            {
+                var authorized = await ProjectRealtimeAudience.ProjectReadersAsync(outerUnitOfWork, tenantId, projectId, cancellationToken);
+                recipients = recipients.Intersect(authorized);
+            }
+            await Clients.Users(recipients.Select(user => user.ToString()).ToArray()).SendAsync("MemberJoined", new
             {
                 ConversationId = conversationId,
                 UserId = userId,
@@ -406,19 +408,14 @@ public class ConversationHub : Hub
             });
         }
 
-        // Notify the inviter of the response
-        var inviterConnections = _presenceTracker.GetConnectionIds(inviterUserId);
-        if (inviterConnections.Count > 0)
+        await Clients.User(inviterUid.ToString()).SendAsync("InvitationResponse", new
         {
-            await Clients.Clients(inviterConnections).SendAsync("InvitationResponse", new
-            {
-                ConversationId = conversationId,
-                ResponderUserId = userId,
-                ResponderName = responderName,
-                Accepted = accepted,
-                Timestamp = DateTimeOffset.UtcNow
-            });
-        }
+            ConversationId = conversationId,
+            ResponderUserId = userId,
+            ResponderName = responderName,
+            Accepted = accepted,
+            Timestamp = DateTimeOffset.UtcNow
+        });
     }
 
     #region Helper Methods

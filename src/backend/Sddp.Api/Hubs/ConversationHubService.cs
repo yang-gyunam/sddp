@@ -1,3 +1,4 @@
+using Sddp.Infrastructure.Persistence.Outbox;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
 using Sddp.Abstractions.DTOs;
@@ -17,12 +18,16 @@ public class ConversationHubService : IConversationHubService
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IPresenceTracker _presenceTracker;
 
+    private readonly OutboxDeliveryContext? _delivery;
+
     public ConversationHubService(
         IHubContext<ConversationHub> hubContext,
         ILogger<ConversationHubService> logger,
         IServiceScopeFactory scopeFactory,
-        IPresenceTracker presenceTracker)
+        IPresenceTracker presenceTracker,
+        OutboxDeliveryContext? delivery = null)
     {
+        _delivery = delivery;
         _hubContext = hubContext;
         _logger = logger;
         _scopeFactory = scopeFactory;
@@ -65,6 +70,7 @@ public class ConversationHubService : IConversationHubService
         await SendToActiveMembersAsync(conversationId, "ConversationClosed", new
         {
             ConversationId = conversationId,
+            DeliveryId = _delivery?.Id,
             DecisionSpecId = decisionSpecId,
             ConcludedBy = concludedByUserName,
             Timestamp = DateTimeOffset.UtcNow
@@ -78,7 +84,13 @@ public class ConversationHubService : IConversationHubService
         string channelName,
         string createdByUserId)
     {
-        var userIds = memberUserIds.Distinct(StringComparer.Ordinal).ToList();
+        if (!GlobalUniqueId.TryParse(projectId, out var projectKey)) return;
+        using var scope = _scopeFactory.CreateScope();
+        var work = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var project = await work.Repository<Project>().GetByIdAsync(projectKey);
+        if (project is not { IsActive: true }) return;
+        var current = await ProjectRealtimeAudience.ProjectReadersAsync(work, project.TenantId, projectKey, CancellationToken.None);
+        var userIds = memberUserIds.Intersect(current.Select(user => user.ToString()), StringComparer.Ordinal).ToList();
         if (userIds.Count == 0)
         {
             return;
@@ -110,6 +122,7 @@ public class ConversationHubService : IConversationHubService
         await _hubContext.Clients.Users(userIds).SendAsync("DMConcluded", new
         {
             ConversationId = conversationId,
+            DeliveryId = _delivery?.Id,
             ConcludedBy = concludedByUserName,
             Timestamp = DateTimeOffset.UtcNow
         });
@@ -132,18 +145,22 @@ public class ConversationHubService : IConversationHubService
 
     public async Task BroadcastMemberRemovedAsync(string conversationId, string removedUserId, string removedUserName)
     {
-        if (!GlobalUniqueId.TryParse(conversationId, out _) || !GlobalUniqueId.TryParse(removedUserId, out _)) return;
+        if (!GlobalUniqueId.TryParse(conversationId, out var id) || !GlobalUniqueId.TryParse(removedUserId, out var user)) return;
 
         _logger.LogDebug(
             "Broadcasting member removed {UserId} from conversation {ConversationId}",
             removedUserId, conversationId);
 
-        var activeUserIds = await GetActiveMemberUserIdsAsync(conversationId).ConfigureAwait(false);
+        using var scope = _scopeFactory.CreateScope();
+        var work = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var conversation = await work.Repository<Conversation>().GetByIdAsync(id);
+        if (conversation is not { IsActive: true }) return;
+        var activeUserIds = await GetActiveMemberUserIdsAsync(work, conversation).ConfigureAwait(false);
         // An older outbox event must not evict a member who has since rejoined.
         if (activeUserIds.Contains(removedUserId, StringComparer.Ordinal)) return;
 
-        var groupName = GetGroupName(conversationId);
-        foreach (var connectionId in _presenceTracker.GetConnectionIds(removedUserId))
+        var groupName = ProjectRealtimeAudience.ConversationGroup(id, conversation.ProjectId.HasValue, user);
+        foreach (var connectionId in await _presenceTracker.GetConnectionIdsAsync(conversation.TenantId.ToString(), removedUserId))
         {
             await _hubContext.Groups.RemoveFromGroupAsync(connectionId, groupName).ConfigureAwait(false);
         }
@@ -154,6 +171,7 @@ public class ConversationHubService : IConversationHubService
         {
             ConversationId = conversationId,
             RemovedUserId = removedUserId,
+            DeliveryId = _delivery?.Id,
             RemovedUserName = removedUserName,
             Timestamp = DateTimeOffset.UtcNow
         });
@@ -166,13 +184,6 @@ public class ConversationHubService : IConversationHubService
         await _hubContext.Clients.Users(recipients).SendAsync(eventName, payload).ConfigureAwait(false);
     }
 
-    private static string GetGroupName(string conversationId)
-    {
-        // GUID spelling must not create a second group that server-side removal cannot find.
-        var canonicalId = GlobalUniqueId.TryParse(conversationId, out var id) ? id.ToString() : conversationId;
-        return $"conversation:{canonicalId}";
-    }
-
     private async Task<IReadOnlyList<string>> GetActiveMemberUserIdsAsync(string conversationId)
     {
         if (!GlobalUniqueId.TryParse(conversationId, out var conversationGid))
@@ -182,14 +193,23 @@ public class ConversationHubService : IConversationHubService
 
         using var scope = _scopeFactory.CreateScope();
         var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var conversation = await unitOfWork.Repository<Conversation>().GetByIdAsync(conversationGid);
+        return conversation is { IsActive: true } ? await GetActiveMemberUserIdsAsync(unitOfWork, conversation) : [];
+    }
+
+    private static async Task<IReadOnlyList<string>> GetActiveMemberUserIdsAsync(IUnitOfWork unitOfWork, Conversation conversation)
+    {
         var memberRepo = unitOfWork.Repository<ConversationMember>();
         var members = await memberRepo.FindAsync(
-            m => m.ConversationId == conversationGid && m.IsActive,
+            m => m.ConversationId == conversation.Id && m.IsActive,
             CancellationToken.None).ConfigureAwait(false);
 
-        return members
-            .Select(m => m.UserId.ToString())
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
+        var users = members.Select(member => member.UserId).Distinct();
+        if (conversation.ProjectId is { } projectId)
+        {
+            var authorized = await ProjectRealtimeAudience.ProjectReadersAsync(unitOfWork, conversation.TenantId, projectId, CancellationToken.None);
+            users = users.Intersect(authorized);
+        }
+        return users.Select(user => user.ToString()).ToArray();
     }
 }

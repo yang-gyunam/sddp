@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Sddp.Abstractions.Exceptions;
 using Sddp.Abstractions.Interfaces;
 using Sddp.Abstractions.ValueObjects;
 using Sddp.Domain.Entities;
@@ -10,6 +11,7 @@ namespace Sddp.Infrastructure.Services;
 
 public class GitArtifactRepositoryService : IArtifactRepositoryService
 {
+    private readonly IProjectStorageLock? _storageLock;
     private readonly IUnitOfWork _unitOfWork;
     private readonly GitRepositoryOptions _options;
     private readonly ILogger<GitArtifactRepositoryService> _logger;
@@ -19,8 +21,10 @@ public class GitArtifactRepositoryService : IArtifactRepositoryService
     public GitArtifactRepositoryService(
         IUnitOfWork unitOfWork,
         IOptions<GitRepositoryOptions> options,
-        ILogger<GitArtifactRepositoryService> logger, IGitRepositoryAccess access)
+        ILogger<GitArtifactRepositoryService> logger, IGitRepositoryAccess access,
+        IProjectStorageLock? storageLock = null)
     {
+        _storageLock = storageLock;
         _unitOfWork = unitOfWork;
         _access = access;
         _options = options.Value;
@@ -62,36 +66,75 @@ public class GitArtifactRepositoryService : IArtifactRepositoryService
         ArtifactRepositoryContext context,
         CancellationToken cancellationToken = default)
     {
+        await using var lease = await LockCheckoutAsync(context, cancellationToken);
         var project = await _unitOfWork.Repository<Project>().GetByIdAsync(context.ProjectId, cancellationToken);
-        if (project is null || project.TenantId != context.TenantId || !project.IsActive || project.RepoUrl != context.RepoUrl)
+        if (project is null || project.TenantId != context.TenantId || !project.IsActive || project.RepoUrl != context.RepoUrl
+            || project.RepoBranch != context.RepoBranch)
             throw new InvalidOperationException("Project repository changed. Reload before browsing.");
         var remote = await _access.ResolveForReadAsync(context.TenantId, context.ProjectId, context.RepoUrl, project.GitConnectionId, cancellationToken);
         Directory.CreateDirectory(_repoRoot);
 
         var repoPath = context.RepoPath;
+        Directory.CreateDirectory(Path.GetDirectoryName(repoPath)!);
+        // An API that loses its database session may still be using the volume.
+        // Keep the same lease inode across requests, including checkout replacement.
+        using var volumeLease = OpenVolumeLease(repoPath);
         var gitDir = Path.Combine(repoPath, ".git");
         var repoExists = Directory.Exists(gitDir);
 
-        if (!repoExists)
+        // PostgreSQL timestamps have microsecond precision. A state file with a different
+        // value also catches a surrounding command that rolled back after SaveChanges.
+        var stateFile = repoPath + ".sync-state";
+        var state = File.Exists(stateFile) ? await File.ReadAllTextAsync(stateFile, cancellationToken) : null;
+        var indexLocked = File.Exists(Path.Combine(gitDir, "index.lock"));
+        if (indexLocked && state != string.Empty)
+            throw new IOException("Checkout index is locked without an interrupted SDDP sync.");
+        if (repoExists && !indexLocked)
         {
-            await (CloneRepositoryAsync(context, remote, cancellationToken)).ConfigureAwait(false);
-            await (RecordSyncAsync(context, cancellationToken)).ConfigureAwait(false);
-            return;
+            // Remove credentials left by older installations even when a fetch is not due.
+            await RunGitAsync($"-C {Quote(repoPath)} remote set-url origin {Quote(context.RepoUrl)}", _repoRoot, cancellationToken);
+            var expected = SyncStamp(project);
+            if (!ShouldSync(context with { LastSyncedAt = project.LastSyncedAt?.ToDateTimeOffset() }) &&
+                (state is null || state == expected)) return;
         }
 
-        // Remove credentials left by older installations even when a fetch is not due.
-        await RunGitAsync($"-C {Quote(context.RepoPath)} remote set-url origin {Quote(context.RepoUrl)}", _repoRoot, cancellationToken);
-        if (!ShouldSync(context))
-            return;
+        await File.WriteAllTextAsync(stateFile, string.Empty, cancellationToken);
+        if (repoExists && !indexLocked)
+            await SyncRepositoryAsync(context, remote, cancellationToken);
+        else
+            await CloneRepositoryAsync(context, remote, indexLocked, cancellationToken);
+        project.RecordSync();
+        await File.WriteAllTextAsync(stateFile, SyncStamp(project)!, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
 
-        await (SyncRepositoryAsync(context, remote, cancellationToken)).ConfigureAwait(false);
-        await (RecordSyncAsync(context, cancellationToken)).ConfigureAwait(false);
+    private static FileStream OpenVolumeLease(string repoPath)
+    {
+        try
+        {
+            return new FileStream(repoPath + ".writer-lock", FileMode.OpenOrCreate,
+                FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException ex)
+        {
+            throw new ProjectStorageUnavailableException(ex);
+        }
     }
 
     public async Task<ArtifactFileInfo> GetArtifactFileInfoAsync(
         ArtifactRepositoryContext context,
         string artifactPath,
         CancellationToken cancellationToken = default)
+    {
+        await using var lease = await LockCheckoutAsync(context, cancellationToken);
+        return await ReadFileInfoAsync(context, artifactPath, cancellationToken);
+    }
+
+    private Task<IAsyncDisposable?> LockCheckoutAsync(ArtifactRepositoryContext context, CancellationToken ct) =>
+        _storageLock?.AcquireAsync(context.ProjectId, "checkout", ct) ?? Task.FromResult<IAsyncDisposable?>(null);
+
+    private static async Task<ArtifactFileInfo> ReadFileInfoAsync(
+        ArtifactRepositoryContext context, string artifactPath, CancellationToken cancellationToken)
     {
         var root = Path.Combine(context.RepoPath, context.ArtifactRootPath ?? string.Empty);
         var rootFullPath = Path.GetFullPath(root);
@@ -119,7 +162,8 @@ public class GitArtifactRepositoryService : IArtifactRepositoryService
         string artifactPath,
         CancellationToken cancellationToken = default)
     {
-        var fileInfo = await (GetArtifactFileInfoAsync(context, artifactPath, cancellationToken)).ConfigureAwait(false);
+        await using var lease = await LockCheckoutAsync(context, cancellationToken);
+        var fileInfo = await (ReadFileInfoAsync(context, artifactPath, cancellationToken)).ConfigureAwait(false);
         if (!fileInfo.Exists)
         {
             return null;
@@ -173,7 +217,7 @@ public class GitArtifactRepositoryService : IArtifactRepositoryService
     }
 
     private async Task CloneRepositoryAsync(
-        ArtifactRepositoryContext context, GitRemoteAccess remote,
+        ArtifactRepositoryContext context, GitRemoteAccess remote, bool quarantineInterruptedCheckout,
         CancellationToken cancellationToken)
     {
         var parentDir = Directory.GetParent(context.RepoPath)?.FullName;
@@ -188,8 +232,29 @@ public class GitArtifactRepositoryService : IArtifactRepositoryService
 
         _logger.LogInformation("Cloning repository {RepoUrl} into {RepoPath}", maskedUrl, context.RepoPath);
 
-        var args = $"clone --branch {Quote(branch)} --single-branch {Quote(authUrl)} {Quote(context.RepoPath)}";
-        await (RunGitAsync(args, parentDir, cancellationToken, remote)).ConfigureAwait(false);
+        var staging = Path.Combine(parentDir, $".sddp-clone-{Guid.NewGuid():N}");
+        try
+        {
+            var args = $"clone --branch {Quote(branch)} --single-branch {Quote(authUrl)} {Quote(staging)}";
+            await RunGitAsync(args, parentDir, cancellationToken, remote).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (quarantineInterruptedCheckout)
+            {
+                var quarantine = context.RepoPath + $".interrupted-{Guid.NewGuid():N}";
+                Directory.Move(context.RepoPath, quarantine);
+                _logger.LogWarning("Moved interrupted Git checkout to {Quarantine}", quarantine);
+            }
+            else if (Directory.Exists(context.RepoPath))
+            {
+                // Git accepts an existing empty destination. Preserve that legacy layout.
+                Directory.Delete(context.RepoPath, recursive: false);
+            }
+            Directory.Move(staging, context.RepoPath);
+        }
+        finally
+        {
+            if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+        }
     }
 
     private async Task SyncRepositoryAsync(
@@ -226,18 +291,10 @@ public class GitArtifactRepositoryService : IArtifactRepositoryService
             cancellationToken, remote)).ConfigureAwait(false);
     }
 
-    private async Task RecordSyncAsync(
-        ArtifactRepositoryContext context,
-        CancellationToken cancellationToken)
-    {
-        var projectRepo = _unitOfWork.Repository<Project>();
-        var project = await (projectRepo.GetByIdAsync(context.ProjectId, cancellationToken)).ConfigureAwait(false);
-        if (project == null || project.TenantId != context.TenantId)
-            return;
-
-        project.RecordSync();
-        await (_unitOfWork.SaveChangesAsync(cancellationToken)).ConfigureAwait(false);
-    }
+    private static string? SyncStamp(Project project) =>
+        project.LastSyncedAt is { } synced
+            ? (synced.ToDateTimeOffset().UtcTicks / 10).ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : null;
 
     private static string MaskUrl(string repoUrl)
     {
@@ -299,7 +356,14 @@ public class GitArtifactRepositoryService : IArtifactRepositoryService
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(60));
         try { await process.WaitForExitAsync(timeout.Token); }
-        finally { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+        finally
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+                await process.WaitForExitAsync(CancellationToken.None);
+            }
+        }
 
         var stdout = await (stdoutTask).ConfigureAwait(false);
         var stderr = await (stderrTask).ConfigureAwait(false);

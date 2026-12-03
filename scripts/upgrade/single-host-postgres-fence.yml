@@ -1,0 +1,8 @@
+services:
+  sddp-db:
+    image: ${SDDP_FENCE_IMAGE:?Set SDDP_FENCE_IMAGE to the local source image tag}
+    build: !reset null
+    ports: !reset []
+    networks: !reset []
+    network_mode: none
+    restart: "no"

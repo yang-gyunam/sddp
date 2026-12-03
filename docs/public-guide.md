@@ -17,8 +17,8 @@ The public repository includes:
 ## Requirements
 
 - Git, Docker with Docker Compose v2, Make and a POSIX-compatible shell
-- Local frontend builds/tests: Node.js from `.nvmrc` (22.23.2) and npm
-- Local backend builds: .NET SDK from `global.json` (10.0.300)
+- Local frontend builds/tests: Node.js from `.nvmrc` (22.23.5) and npm
+- Local backend builds: .NET SDK pinned in [global.json](../global.json)
 - Optional Whisper warmup: curl and Python 3
 
 Run commands from the repository root unless a `cd` command says otherwise. Docker-only
@@ -38,40 +38,145 @@ For example, in a new disposable installation:
 ```bash
 export POSTGRES_USER=custom_user POSTGRES_DB=custom_db SDDP_STORAGE_QUOTA_GB=57
 # Also export tablespace name/path if set in .env.
-make infra
-make db-provision
+make docker-setup
 ```
 
 Changing these values does not rename an existing database or migrate its volumes. Direct
 `docker compose` still reads `.env`; keep the exports when alternating between the two tools.
 Passwords remain on the existing Compose configuration path. Public container/service names are fixed.
 
+## Server backup and recovery
+
+The release includes host tools for a stopped-writer backup, a restore rehearsal, encrypted offsite
+storage, and pre-start privacy and revocation replay. See the [host backup and recovery guide](../scripts/upgrade/README.md)
+for required host access, multi-host writer fencing, and recovery on a separate host.
+
+## Project snapshots from the CLI
+
+Open **Settings → Project → General → Snapshots** to create, list or restore project snapshots in the browser.
+The `sddp-cli snapshot` commands use the same authenticated project API. Build and install the common tool
+from the release source with the .NET 10 SDK:
+
+```bash
+dotnet pack src/backend/Sddp.Operations.Cli -c Release -o ./cli-packages
+dotnet tool install Sddp.Operations.Cli --tool-path ./cli \
+  --source ./cli-packages --version 0.9.0
+```
+
+Run `./cli/sddp-cli -h` for the command list. Every command accepts `-h` and `--help`.
+Use `./cli/sddp-cli snapshot restore -h` or `./cli/sddp-cli backup verify -h` for required
+options and a shell example. Use `./cli/sddp-cli --version` to check the installed build.
+
+Use the access token from an SDDP sign-in for the intended user. In Bash, read it without displaying
+it, then pipe it to the command. Set the site URL, tenant ID and project ID for your installation.
+
+```bash
+read -rs SDDP_ACCESS_TOKEN
+printf '%s\n' "$SDDP_ACCESS_TOKEN" | ./cli/sddp-cli snapshot list \
+  --server "$SDDP_URL" --tenant "$TENANT_ID" --project "$PROJECT_ID"
+unset SDDP_ACCESS_TOKEN
+```
+
+For creation, use `snapshot create --name "Before changes"` with the same site and scope options.
+For restoration, use `snapshot restore --snapshot "$SNAPSHOT_ID" --confirm`. A restore replaces
+the current project data and the server first creates a safety snapshot. Use HTTPS for remote
+sites. HTTP is accepted for loopback addresses. Successful requests print snapshot summaries as JSON
+on standard output. Errors go to standard error. Exit codes are 0 for success, 1 for command-line
+syntax, transport, or other request failures, 2 for rejected local input, 3 for authentication or
+permission denial, 4 for a missing resource, and 5 for a conflict.
+
 ## Quick Start (Docker Only)
 
 ```bash
-cp src/frontend/packages/web/.env.example src/frontend/packages/web/.env
-
-docker compose up -d --wait sddp-db sddp-redis
-make db-provision      # empty application database only
-make db-seed-test
-docker compose up -d --build sddp-api sddp-front
+make docker-setup
 ```
 
-Host-side `npm ci` is not required when you use the frontend container only.
-The commands above start PostgreSQL, Redis, the API and the web frontend.
+Run this once in a new loopback evaluation installation. It prepares the images, starts
+PostgreSQL and Redis, provisions and seeds the empty application database, starts the API
+and frontend, and checks readiness through the web proxy. Open `http://localhost:9010`.
+An existing schema causes setup to stop before provisioning or seeding. To restart an
+initialized evaluation installation, including after an API or web startup failure, run:
+
+```bash
+docker compose up -d --wait sddp-db sddp-redis sddp-api sddp-front
+```
+
+If provisioning or seeding fails, inspect the reported database error before restarting the
+application. Use the [release upgrade steps](../RELEASE.md#upgrade-precautions) for an upgrade.
+
+The first start builds the pinned PostgreSQL and Redis images from
+`docker/postgres` and `docker/redis` on the installation host. The builds use
+Docker Hub, Debian and Alpine package repositories, and the pinned gosu source
+and Go modules. Keep the build directories with the Compose file when moving
+the installation. The patched PostgreSQL image uses PostgreSQL 16 and the
+existing database volume.
+
+The Docker frontend uses same-origin routing with the default configuration. Host Node.js, .NET
+and a copied frontend `.env` are only needed for local development as applicable.
 
 Optional — speech-to-text for conversation messages (local Whisper, no cloud calls):
 
 ```bash
-docker compose up -d sddp-whisper
-make whisper-warmup    # one-time model download (~460MB)
+docker compose up -d --wait sddp-whisper
+make whisper-warmup
 ```
+
+Compose builds the CPU transcription image from the locked dependencies in `docker/whisper`.
+The service binds its host port to localhost and uses a read-only root filesystem with the
+existing `whisper_data` volume. The first model download is about 460 MB. Allow about 1 GiB
+in the model volume for the downloaded files and the download cache.
+
+### Check server configuration before startup
+
+Run the check against the candidate API image with the Compose files, profiles and environment
+files intended for the deployment. The command reads effective API settings and prints one JSON
+report. It returns exit code 0 on success or 2 for invalid settings or a fingerprint mismatch.
+
+```bash
+docker compose run --rm --no-deps sddp-api --check-server-config > server-config.approved.json
+approved=$(jq -er 'select(.valid) | .fingerprint' server-config.approved.json)
+docker compose run --rm --no-deps sddp-api --check-server-config \
+  "--require-config-fingerprint=$approved"
+```
+
+Generate the approval report from the reviewed deployment settings. Check each target with the
+same approval. If a node differs, compare the reports' `groupFingerprints` to locate the setting
+group and use `issues` for validation diagnostics. Verify image identity, secret references and
+versions, and storage mounts against the deployment inventory. The report contains fingerprints
+of selected non-secret settings, with database and Redis credentials and the JWT key excluded.
+
+For a guarded start, add `docker-compose.config-guard.yml` as the final Compose
+file for the single-node installation. Set `SDDP_APPROVED_CONFIG_FINGERPRINT` to the
+reviewed report's fingerprint in the deployment environment file. Generate the
+first approval with the same configuration and image, leaving out only the
+guard overlay. A regular Compose start with the overlay passes the approved
+fingerprint to the API and stops startup before opening its listener if the
+settings differ.
+
+```bash
+export SDDP_APPROVED_CONFIG_FINGERPRINT="$approved"
+docker compose -f docker-compose.yml -f docker-compose.config-guard.yml up -d
+```
+
+When using a one-off `--check-server-config` command, pass
+`--require-config-fingerprint` explicitly because Compose replaces the service
+command with the provided arguments. Report schema 2 includes PostgreSQL
+session target, host recheck, load balancing and connection timeout. Generate
+a fresh approval from the reviewed settings when updating from schema 1.
+Recreate the API after environment or mounted settings change. Keep the last
+approved deployment configuration and its secret references.
+For the 0.8.1 to 0.9.0 upgrade, set `SDDP_REQUIRED_SCHEMA_VERSION=34` before generating approval. The `schema` group changes when an upgrade
+target is set. Check the API's `/health` before admitting traffic. [Free 0.9.0 upgrade](#upgrade-free-08x-to-090)
+
+Free supports a single API instance. If startup fails configuration approval, restore the last
+approved settings and image, rerun the check, and recreate the API. Verify `/health` (including
+PostgreSQL and Redis connectivity) and a login.
 
 ### Optional telemetry dashboard
 
 Aspire Dashboard is an optional viewer for OpenTelemetry logs and traces. SDDP runs without it;
-the API's required Compose dependencies are PostgreSQL and Redis. The targeted Quick Start
-commands above and `make infra` do not start Aspire.
+the API's required Compose dependencies are PostgreSQL and Redis. Start Aspire separately
+when you want to inspect traces.
 
 To use the dashboard:
 
@@ -193,6 +298,8 @@ For a configured internal Gitea server, use its matching clone URL; the reposito
 For the bundled service:
 
 1. Start it with `docker compose --profile tools up -d sddp-gitea`.
+   Compose builds the pinned Gitea image with its Alpine security updates from
+   `docker/gitea` on the installation host.
 2. Open `http://localhost:3100` to complete Gitea setup and create a **public** repository
    with at least one commit. Host port 3100 maps to container port 3000.
 3. In SDDP's Git Connections settings, use provider **Gitea** and server URL
@@ -358,6 +465,10 @@ without that volume, copy existing container files into it before recreation. Da
 When restoring a backup, [replay recorded deletions and reset restored statistics consent](deploy/api-data.md#restore-a-backup-safely)
 before restarting the API.
 
+To restore an entire installation with the source API offline, run
+`sddp-cli backup restore` on the recovery host. See the [host recovery guide](../scripts/upgrade/README.md#recover-on-a-separate-host)
+for the recovery plan, target directories, confirmation and reopening checks.
+
 For Free 0.5.0/0.5.1, rehearse [migrations V021 through V025](../scripts/db/README.md#diagram-storage-and-permissions)
 on a restored copy before upgrading the installation. If a Free 0.6.0 upgrade applied
 only V021 through V024, apply [V025 for weekly statistics consent](../scripts/db/README.md#weekly-statistics-consent).
@@ -372,6 +483,74 @@ applying the specification migrations below.
 2. As the migration owner, apply V030 and V032 in a single transaction before starting the updated API. Existing specifications retain their data. [Migration commands](../scripts/db/README.md#specification-acceptance-conditions-and-review-rejection)
 3. Update the API and frontend together. Check that `/health` returns HTTP 200 and that the app status bar and API report the same version. If a required column is missing, `/health` returns HTTP 503 and identifies the migration to apply.
 4. Reload open tabs and sign in again once. Sessions created before the upgrade cannot renew.
+
+### Upgrade Free 0.8.x to 0.9.0
+
+Use one maintenance window with the old application stopped before upgrading to 0.9.0. Start
+from an installation with the 0.8.1 schema. For 0.8.0, first complete the
+[0.8.1 upgrade](#upgrade-from-free-080). Keep the existing storage topology during the
+version change. PostgreSQL moves to new volumes on the same host (step 4), and the old volumes stay
+unchanged for rollback.
+
+1. **Prepare the rollback inputs.** Secure the old API and web image IDs, Compose files
+   and overrides, secret references, volume mappings, and database role and tablespace
+   definitions. Prepare a separate recovery target and rehearse the procedure on a restored
+   copy. Record the current PostgreSQL, Redis, and optional Gitea image references too.
+2. **Stop the application and fence writes.** Remove the installation from routing and
+   let active work finish. Record pending jobs held by the old in-memory scheduler so
+   they can be checked against durable records before any resubmission. Stop every old API
+   replica, web frontend, independent worker and scheduled writer. Fence external SQL,
+   file and Git updates. Stop local Gitea when present. Keep the database available to the
+   backup and migration roles. Verify that only one PostgreSQL primary can write. For Free
+   minimum on one host with no external writers, follow the [single-host writer fence example](../scripts/upgrade/README.md#fence-a-free-minimum-installation-on-one-host).
+   It provides a Compose override and a checker you can pass directly to both host commands.
+3. **Capture and verify the backup.** Run `backup.sh` for the stopped deployment with its
+   actual Compose file and containers. Pass `--writer-fence-check` and keep the same writer
+   fence active through the PostgreSQL move. If the fence is opened, reapply it with a new fence
+   generation ID and take a new backup before moving PostgreSQL. Include PostgreSQL, API data, Git and separately
+   mounted state. Use `restore-check.sh` against a separate PostgreSQL cluster with matching
+   roles, extensions and tablespaces. Keep the completed generation and recovery inputs
+   accessible outside the source host. [Host backup commands](../scripts/upgrade/README.md#capture-a-consistent-backup)
+   For the optional Gitea `tools` profile, test the new image on a copy of its data and
+   configuration volumes. After upgrade, check an authenticated clone and push. To roll
+   back Gitea, start the old image with volumes restored from the pre-upgrade backup.
+   [Gitea upgrade procedure](https://docs.gitea.com/installation/upgrade-from-gitea/)
+4. **Move PostgreSQL to the Ubuntu 24.04 image.** The 0.9.0 database image is based on Ubuntu
+   24.04 instead of Debian Bookworm. Its C library sorts text differently, so the new image refuses
+   to start on a data directory that it did not create. Stop the old database container without
+   removing it or its volumes. Follow the [host transition commands](../scripts/upgrade/README.md#move-postgresql-to-the-ubuntu-2404-image)
+   to start a standalone Ubuntu container under a different name, prepare its roles and tablespaces,
+   and restore the generation from step 3 onto `postgres_ubuntu_data` and `postgres_ubuntu_tablespace`.
+   Bring up the 0.9.0 `sddp-db` service only after the tool records `awaiting-migration`, when Compose
+   can replace the stopped source container and mount the restored Ubuntu volumes.
+   The new volumes need free space for at least 1.2 times the database size. The move is a full
+   restore followed by index checks; time it on the restored copy from step 3 to plan the window.
+   In an isolated Docker rehearsal with synthetic data, the backup, plan, and restore checks took
+   about 49 seconds for 850 MiB and 4.3 minutes for 3,321 MiB. Budget separate time for stopping
+   the old database, preparing the new cluster, applying V034, and starting the application.
+   Measure a restored copy of your own data to plan the maintenance window.
+5. **Apply V034.** From the 0.9.0 release root, follow the
+   [scheduler migration procedure](../scripts/db/README.md#durable-scheduler-090) with the
+   dedicated migration owner and separate API runtime role. Confirm that version 34 is recorded
+   and readable by the runtime role. Keep all previous API and outbox workers stopped while
+   migrating and starting the new version.
+6. **Approve and verify the candidate.** Set `SDDP_REQUIRED_SCHEMA_VERSION=34` on every
+   candidate API and regenerate the [approved configuration fingerprint](#check-server-configuration-before-startup).
+   Start the matching 0.9.0 API and web images with traffic still fenced. Check each API
+   directly for HTTP 200 from `/health`, then use operator-only access to the normal web
+   entrypoint to verify version, login, representative reads and writes, and SignalR.
+   Reopen traffic and approved writers after those checks pass.
+7. **Roll back if checks fail.** Keep traffic fenced and stop all candidate writers.
+   If the candidate accepted no writes, stop the new database and use the saved Compose file and
+   image to start the database service on the old PostgreSQL volumes. If the candidate accepted
+   writes, preserve and reconcile them before restoring the pre-upgrade generation. Restore that
+   generation with the old images and recorded storage mappings. Reapply the latest privacy and revocation records, then verify login, reads,
+   writes and Git before reopening the old installation. [Host recovery procedure](../scripts/upgrade/README.md#recover-on-a-separate-host)
+
+Sequential API replacement applies to later upgrades from 0.9.0. During a compatible
+mixed-version rollout, an older sender can omit the notification delivery ID and a
+notification can be displayed more than once. Finish replacing the old senders before
+relying on delivery-ID deduplication throughout the installation.
 
 ## Artifact generation scope
 
@@ -395,3 +574,8 @@ The base database retains shared report/embedding storage for project snapshot c
 AI session tables or AI configuration seeds. Common capability types and disabled frontend adapters
 remain in the source for compatibility; AI execution modules and their dedicated dependencies are
 not included. See [release notes](../RELEASE.md).
+
+## Upgrade the scheduler to 0.9.0
+
+Follow the [full Free upgrade procedure](#upgrade-free-08x-to-090) and the
+[V034 migration and runtime permissions](../scripts/db/README.md#durable-scheduler-090).

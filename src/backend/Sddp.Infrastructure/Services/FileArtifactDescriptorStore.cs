@@ -68,7 +68,24 @@ public sealed class FileArtifactDescriptorStore : IArtifactDescriptorStore
             Directory.CreateDirectory(directory);
         }
 
-        await (File.WriteAllTextAsync(fullPath, yaml, cancellationToken)).ConfigureAwait(false);
+        var temporaryPath = Path.Combine(directory!, $".sddp-{Guid.NewGuid():N}.tmp");
+        try
+        {
+            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Options = FileOptions.Asynchronous };
+            if (!OperatingSystem.IsWindows() && File.Exists(fullPath))
+                options.UnixCreateMode = File.GetUnixFileMode(fullPath);
+            await using (var file = new FileStream(temporaryPath, options))
+            await using (var writer = new StreamWriter(file))
+            {
+                await writer.WriteAsync(yaml.AsMemory(), cancellationToken).ConfigureAwait(false);
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(temporaryPath, fullPath, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temporaryPath);
+        }
     }
 
     public Task DeleteAsync(

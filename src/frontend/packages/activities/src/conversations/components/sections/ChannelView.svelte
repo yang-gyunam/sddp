@@ -773,6 +773,8 @@
 
   $effect(() => {
     if (!conversationId) return;
+    const subscriptionConversationId = conversationId;
+    let subscribed = true;
     const unsubscribe = hubService.setCallbacks({
       onNewMessage: (message) => {
         if (message.conversationId !== conversationId) return;
@@ -845,6 +847,11 @@
           hubError = null;
         }
       },
+      onReconnected: () => {
+        if (subscribed && conversationId === subscriptionConversationId) {
+          void loadMessages(true, () => subscribed && conversationId === subscriptionConversationId);
+        }
+      },
       onError: (error) => {
         hubError = error.message;
       },
@@ -858,6 +865,7 @@
       });
 
     return () => {
+      subscribed = false;
       unsubscribe();
       hubService
         .leaveConversation(conversationId)

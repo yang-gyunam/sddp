@@ -63,11 +63,16 @@ public sealed class DatabaseReadinessHealthCheck(IConfiguration configuration) :
             const string storageReadinessSql = """
                 SELECT name, to_regclass(name) IS NOT NULL AS present,
                        bool_and(coalesce(has_table_privilege(to_regclass(name), privilege), false)) AS usable
-                FROM (VALUES
+                FROM (SELECT * FROM (VALUES
                     (1, 'public.statistics_consents', ARRAY['SELECT','INSERT','UPDATE','DELETE']),
                     (2, 'public.project_search_file_heads', ARRAY['SELECT','INSERT','UPDATE']),
                     (3, 'public.project_search_files', ARRAY['SELECT','INSERT','UPDATE','DELETE'])
-                ) AS storage(priority, name, privileges)
+                    ) AS existing(priority, name, privileges)
+                    UNION ALL
+                    SELECT 4, 'public.qrtz_' || suffix, ARRAY['SELECT','INSERT','UPDATE','DELETE']
+                    FROM unnest(ARRAY['job_details','triggers','simple_triggers','simprop_triggers','cron_triggers',
+                        'blob_triggers','calendars','paused_trigger_grps','fired_triggers','scheduler_state','locks']) AS suffix
+                ) AS storage
                 CROSS JOIN LATERAL unnest(privileges) AS required(privilege)
                 GROUP BY priority, name ORDER BY priority;
                 """;
@@ -76,7 +81,10 @@ public sealed class DatabaseReadinessHealthCheck(IConfiguration configuration) :
             await using var storage = await storageCommand.ExecuteReaderAsync(cancellationToken);
             while (await storage.ReadAsync(cancellationToken))
             {
-                var consent = storage.GetString(0) == "public.statistics_consents";
+                var name = storage.GetString(0);
+                if (name.StartsWith("public.qrtz_", StringComparison.Ordinal) && (!storage.GetBoolean(1) || !storage.GetBoolean(2)))
+                    return HealthCheckResult.Unhealthy("Scheduler storage is missing or inaccessible. Check migration V034 and runtime grants.");
+                var consent = name == "public.statistics_consents";
                 if (!storage.GetBoolean(1))
                     return HealthCheckResult.Unhealthy(consent
                         ? "Weekly statistics consent table is missing. Apply migration V025."
