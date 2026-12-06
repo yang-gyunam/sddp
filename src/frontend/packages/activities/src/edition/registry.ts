@@ -40,7 +40,11 @@ export type DetailChatEntityType =
   | 'ProjectFile';
 
 export type DetailChatTarget = { projectId: string } & (
-  | { entityType: Exclude<DetailChatEntityType, 'ProjectFile'>; entityId: string }
+  | {
+      entityType: Exclude<DetailChatEntityType, 'ProjectFile'>;
+      entityId: string;
+      canProposeSpec?: boolean;
+    }
   | { entityType: 'ProjectFile'; filePath: string; fileRevision?: string; fileCommit?: string }
 );
 
@@ -108,7 +112,10 @@ export interface EditionSlots {
   createDetailChat: (target: () => DetailChatTarget | undefined) => DetailChatHandle;
   DetailChatPanel: LazyEditionComponent<{ chat: DetailChatHandle }>;
   SavedDetailChatPage: LazyEditionComponent<{ projectId: string; chatKey: string }>;
-  createConversationAiRun: (scope: ConversationAiScope, reload: ConversationAiReload) => ConversationAiRun;
+  createConversationAiRun: (
+    scope: ConversationAiScope,
+    reload: ConversationAiReload
+  ) => ConversationAiRun;
   ConversationAiRunPanel: LazyEditionComponent<{ run: ConversationAiRun }>;
   createMemberConversationReplies: (
     scope: MemberReplyScope,
@@ -130,15 +137,25 @@ export interface EditionSlots {
   openSavedChatTab: (
     canonicalPath: string,
     canAccess: (projectId: string) => boolean,
-    openAccessDeniedTab: (title: string, icon: string, path: string, menu: string, message: string) => void
+    openAccessDeniedTab: (
+      title: string,
+      icon: string,
+      path: string,
+      menu: string,
+      message: string
+    ) => void
   ) => boolean;
 }
 
 const slots: Partial<EditionSlots> = {};
 let sealed = false;
 
-export function provideEdition<K extends keyof EditionSlots>(name: K, value: EditionSlots[K]): void {
-  if (sealed) throw new Error(`Edition slot "${name}" was registered after the edition was sealed.`);
+export function provideEdition<K extends keyof EditionSlots>(
+  name: K,
+  value: EditionSlots[K]
+): void {
+  if (sealed)
+    throw new Error(`Edition slot "${name}" was registered after the edition was sealed.`);
   slots[name] = value;
 }
 

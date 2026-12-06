@@ -1,5 +1,8 @@
 <!-- Activity: Tasks > Nav: Category / Backlog (tasks-category-{id}, tasks-backlog-{id}) | Screen ID: ACT-TASK-002 -->
 <script lang="ts">
+  import { taskFormWriteFields } from '../../utils/task-yaml-form';
+  import { TASK_UPDATED_EVENT } from '../../utils/task-import';
+  import type { TaskItemDetailDto } from '../../services/TaskService';
   import { untrack } from 'svelte';
   import { Icon, IconButton, Input, Spinner } from '@sddp/ui';
   import {
@@ -303,6 +306,22 @@
     }
   }
 
+  $effect(() => {
+    function onTaskUpdated(event: Event) {
+      const saved = (event as CustomEvent<TaskItemDetailDto>).detail;
+      if (saved.tenantId !== tenantId || (projectId && saved.projectId !== projectId)) return;
+      if (saved.id === selectedTaskId && panelMode === 'edit') {
+        toast.info('This task changed in another tab. Reopen the edit form before saving.');
+        return;
+      }
+      if (panelMode !== 'view') return;
+      if (saved.id === selectedTaskId) currentTask = mapToTask(saved, currentTask?.projectName);
+      void loadTasks();
+    }
+    window.addEventListener(TASK_UPDATED_EVENT, onTaskUpdated);
+    return () => window.removeEventListener(TASK_UPDATED_EVENT, onTaskUpdated);
+  });
+
   async function handleSaveTask(data: TaskFormData) {
     if (!tenantId) return;
 
@@ -317,6 +336,7 @@
           assigneeId: data.assigneeId || undefined,
           estimatedHours: data.estimatedHours || undefined,
           categoryId: categoryId || undefined,
+          ...taskFormWriteFields(data),
         };
         const newTask = await createTask(tenantId, taskProjectId, request);
         toast.success('Task created successfully');
@@ -329,6 +349,7 @@
           priority: data.priority,
           assigneeId: data.assigneeId || null,
           estimatedHours: data.estimatedHours || undefined,
+          ...taskFormWriteFields(data),
         };
         await updateTask(tenantId, currentTask.id, request);
         toast.success('Task updated successfully');
@@ -465,6 +486,7 @@
             mode="create"
             projectId={projectId || currentTask?.projectId || ''}
             projectName=""
+            defaultCategoryId={categoryId}
             defaultStatus={isBacklogContext ? 'Backlog' : 'ToDo'}
             allowBacklogStatus={isBacklogContext}
             {memberCandidates}

@@ -1,4 +1,4 @@
-/** URL history belongs to the router; tabs retain pathname identity. */
+/** URL history belongs to the router; detail selections normally belong to their tab. */
 import { get } from 'svelte/store';
 import { getTabRouteSearch, setTabRouteSearch } from '../stores/tab-state.store';
 import { tabActions, tabsStore, globalActiveTab } from '../stores/tabs.store';
@@ -59,8 +59,22 @@ export class RouterService {
     return get(globalActiveTab)?.id === tabId;
   }
 
+  /** The tab identity for the current URL. Only Doc tabs include their query. */
+  static getCurrentTabPath(pathname = window.location.pathname): string {
+    if (!/^\/project\/[^/]+\/doc\//.test(pathname)) return pathname;
+
+    const params = new URLSearchParams(window.location.search);
+    params.sort();
+    const query = params.toString();
+    return query ? `${pathname}?${query}` : pathname;
+  }
+
   private static rememberLocation(): void {
     const tab = get(globalActiveTab);
+    if (tab?.path === this.getCurrentTabPath() && tab.path.includes('?')) {
+      this.pending = null;
+      return;
+    }
     if (tab?.path === window.location.pathname) {
       setTabRouteSearch(tab.id, window.location.pathname, window.location.search);
       this.pending = null;
@@ -71,7 +85,7 @@ export class RouterService {
 
   private static stampLocation(): void {
     const tab = get(globalActiveTab);
-    if (tab?.path !== window.location.pathname) return;
+    if (tab?.path !== this.getCurrentTabPath()) return;
     window.history.replaceState(
       { ...window.history.state, tabId: tab.id, groupId: tabsStore.get().activeGroupId },
       '',
@@ -85,14 +99,15 @@ export class RouterService {
 
   private static activatePath(path: string, owner?: { tabId?: string; groupId?: string }): void {
     const state = get(tabsStore);
+    const tabPath = this.getCurrentTabPath();
     // Tab IDs survive moving between groups; prefer the recorded tab wherever it lives.
     const originalGroup = state.groups.find((g) =>
-      g.tabs.some((t) => t.id === owner?.tabId && t.path === path)
+      g.tabs.some((t) => t.id === owner?.tabId && t.path === tabPath)
     );
     const group = originalGroup || state.groups.find((g) => g.id === state.activeGroupId);
     const tab =
       originalGroup?.tabs.find((t) => t.id === owner?.tabId) ||
-      group?.tabs.find((t) => t.path === path);
+      group?.tabs.find((t) => t.path === tabPath);
     if (tab && group) tabActions.switchToTab(tab.id, group.id);
     else this.onNavigateToPath?.(path);
   }

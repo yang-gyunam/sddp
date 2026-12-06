@@ -17,7 +17,7 @@ export type TaskStatus = 'Backlog' | 'ToDo' | 'InProgress' | 'Done' | 'Blocked';
 /**
  * Task priority
  */
-export type TaskPriority = 'High' | 'Medium' | 'Low';
+export type TaskPriority = 'Urgent' | 'High' | 'Medium' | 'Low';
 
 /**
  * Linked item type
@@ -71,6 +71,7 @@ export interface Task {
   projectId?: string;
   projectName?: string;
   categoryId?: string;
+  dueDate?: string;
   title: string;
   description: string;
   status: TaskStatus;
@@ -298,6 +299,13 @@ export const TASK_STATUS_STYLES: Record<TaskStatus, TaskStatusStyle> = {
  * Task priority styles
  */
 export const TASK_PRIORITY_STYLES: Record<TaskPriority, TaskPriorityStyle> = {
+  Urgent: {
+    color: 'text-[var(--color-error-600)] dark:text-[var(--color-error-400)]',
+    bgColor: 'bg-[var(--color-error-500)]/10',
+    borderColor: 'border-[var(--color-error-500)]/35',
+    label: 'Urgent',
+    icon: 'alert-circle',
+  },
   High: {
     color: 'text-[var(--color-error-600)] dark:text-[var(--color-error-400)]',
     bgColor: 'bg-[var(--color-error-500)]/10',

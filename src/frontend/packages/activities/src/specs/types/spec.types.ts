@@ -139,6 +139,60 @@ export interface UpdateSpecRequest {
   bornFromConversationId?: string;
 }
 
+/**
+ * Spec content model shared by Form, YAML and Markdown.
+ * Strings are exact (UTF-16); owners follow the SpecOwners normalization.
+ */
+export interface SpecContentSource {
+  code: string;
+  specId?: string | null;
+  version?: string | null;
+  status?: SpecStatus | null;
+}
+
+export interface SpecContentFields {
+  title: string;
+  description: string;
+  decision: string;
+  context: string;
+  scope: string;
+  outOfScope: string;
+  definitions: string;
+  acceptanceCriteria: string;
+  acceptanceConditions: SpecAcceptanceCondition[];
+  owners: string[];
+  reviewTrigger: string;
+  /** Empty string means no reference. */
+  requirementId: string;
+  /** Empty string means no reference. */
+  bornFromConversationId: string;
+}
+
+export interface SpecContentModel {
+  schemaVersion: number;
+  kind: 'sddp.spec';
+  source: SpecContentSource;
+  fields: SpecContentFields;
+}
+
+export const SPEC_CONTENT_SCHEMA_VERSION = 1;
+
+/** Result of POST /specs/yaml/decode. */
+export interface SpecContentDecodeResult {
+  content: SpecContentModel;
+  inputSchemaVersion: number;
+  /** Non-blocking notes, e.g. ignored edits outside Markdown sections. */
+  diagnostics?: string[];
+}
+
+/** Doc page model (GET /specs/{id}/doc). `html` holds sanitized HTML per Markdown field. */
+export interface SpecDocModel {
+  spec: SpecDetail;
+  html: Record<string, string>;
+  signOffs: SignOff[];
+  generatedAt: string;
+}
+
 export interface TransitionStatusRequest {
   newStatus: SpecStatus;
 }

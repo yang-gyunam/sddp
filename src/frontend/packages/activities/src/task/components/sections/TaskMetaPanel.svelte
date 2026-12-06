@@ -1,5 +1,7 @@
 <!-- Section: TaskMetaPanel — Tasks > My Tasks/Category/Backlog, Projects > Tasks -->
 <script lang="ts">
+  import DocMenuItem from '../../../shared/doc/DocMenuItem.svelte';
+  import ImportMenuItem from '../../../shared/content/ImportMenuItem.svelte';
   import { createDetailChat } from '../../../ai/stores/detail-chat.svelte';
   import DetailChatPanel from '../../../ai/components/sections/DetailChatPanel.svelte';
   import DetailChatToggle from '../../../ai/components/idioms/DetailChatToggle.svelte';
@@ -104,7 +106,7 @@
         {#if detailChat.visible}
           <DetailChatToggle open={detailChat.open} onclick={detailChat.toggle} />
         {/if}
-        {#if onDelete}
+        {#if onDelete || projectId}
           <Dropdown position="bottom-right">
             {#snippet trigger({ toggle, open })}
               <IconButton
@@ -118,14 +120,25 @@
               />
             {/snippet}
             <div class="py-1 min-w-[160px]">
-              <Button
-                variant="unstyled"
-                onclick={onDelete}
-                class="w-full text-left px-3 py-1.5 text-xs font-medium hover:bg-[var(--color-surface-200)] transition-colors text-[var(--color-error-600)] flex items-center gap-2"
-              >
-                <Icon name="trash" size="xs" />
-                Delete
-              </Button>
+              {#if projectId}
+                <DocMenuItem {projectId} kind="tasks" id={task.id} version={task.updatedAt} />
+                {#if !readOnly && onEdit && task.projectId === projectId}
+                  <ImportMenuItem {projectId} kind="tasks" id={task.id} />
+                {/if}
+              {/if}
+              {#if onDelete}
+                {#if projectId}
+                  <div class="my-1 border-t border-[var(--color-border-secondary)]"></div>
+                {/if}
+                <Button
+                  variant="unstyled"
+                  onclick={onDelete}
+                  class="w-full text-left px-3 py-1.5 text-xs font-medium hover:bg-[var(--color-surface-200)] transition-colors text-[var(--color-error-600)] flex items-center gap-2"
+                >
+                  <Icon name="trash" size="xs" />
+                  Delete
+                </Button>
+              {/if}
             </div>
           </Dropdown>
         {/if}
@@ -167,16 +180,22 @@
                 >@{task.assignee?.name || task.assignee?.id || 'Unassigned'}</span
               >
             </div>
-            {#if categoryName}
+            {#if categoryName || task.categoryId}
               <div class="flex items-center justify-between">
                 <span class="text-xs text-[var(--color-text-tertiary)]">Category</span>
                 <span class="text-sm text-[var(--color-text-secondary)] flex items-center gap-1">
                   <Icon name="tag" size="xs" class="text-[var(--color-text-tertiary)]" />
-                  {categoryName}
+                  {categoryName || task.categoryId}
                 </span>
               </div>
             {:else}
               <div></div>
+            {/if}
+            {#if task.dueDate}
+              <div class="flex items-center justify-between">
+                <span class="text-xs text-[var(--color-text-tertiary)]">Due Date</span>
+                <span class="text-sm text-[var(--color-text-secondary)]">{task.dueDate}</span>
+              </div>
             {/if}
             <div class="flex items-center justify-between">
               <span class="text-xs text-[var(--color-text-tertiary)]">Created by</span>

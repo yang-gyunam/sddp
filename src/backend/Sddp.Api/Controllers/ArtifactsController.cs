@@ -324,6 +324,31 @@ public class ArtifactsController : BaseApiController
         return Ok(ApiResponse<ArtifactTrackingDto>.Ok(result));
     }
 
+    /// <summary>Replace tracking metadata on the specified active artifact.</summary>
+    [HttpPut("{id}")]
+    [ResourceScope<ArtifactTracking>("id")]
+    [RequirePermission(PermissionCodes.GenerationExecute)]
+    [Authorize(Policy = "NoAIWrite")]
+    [ProducesResponseType(typeof(ApiResponse<ArtifactTrackingDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> UpdateMetadata(
+        Guid id,
+        [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
+        [FromHeader(Name = "X-Project-Id")] string? projectIdHeader,
+        [FromBody] UpdateArtifactMetadataRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var error = RequireTenantAndProject(tenantIdHeader, projectIdHeader, out var tenantId, out var projectId,
+            ApiErrorCodes.Header.MissingHeaders, "X-Tenant-Id and X-Project-Id headers are required");
+        if (error is not null) return error;
+        error = RequireUserId(out var userId);
+        if (error is not null) return error;
+
+        var updated = await _sender.Send(new UpdateArtifactMetadataCommand(tenantId, projectId, userId,
+            GlobalUniqueId.FromGuid(id), request), cancellationToken);
+        return Ok(ApiResponse<ArtifactTrackingDto>.Ok(updated));
+    }
+
     [HttpPost("{id}/regenerate")]
     [ResourceScopeExempt("Gone: the action reads no resource and returns 410 for every id, so there is nothing to scope. Removing the route entirely would drop a surface external users have had since v0.1.0.")]
     [RequirePermission(PermissionCodes.GenerationExecute)]

@@ -21,6 +21,7 @@
   import type { ComboboxOption } from '@sddp/ui';
   import {
     createConfirmation,
+    RouterService,
     PageShell,
     PageHeader,
     PageBody,
@@ -57,6 +58,12 @@
   } from '../../../specs/services';
   import SpecDetailView from '../../../specs/components/sections/SpecDetailView.svelte';
   import SpecForm from '../../../specs/components/idioms/SpecForm.svelte';
+  import {
+    SPEC_UPDATED_EVENT,
+    specImportPath,
+    type SpecUpdatedDetail,
+  } from '../../../specs/utils/spec-import';
+  import { specDocPath } from '../../../specs/utils/spec-doc-blocks';
   import SpecVersionDetail from '../../../specs/components/idioms/SpecVersionDetail.svelte';
   import type {
     Spec,
@@ -581,26 +588,55 @@
     }
   }
 
+  // An import applied in its own tab updates the spec shown here.
+  let importedDuringEdit = $state<SpecDetail | null>(null);
+  $effect(() => {
+    const onUpdated = (event: Event) => {
+      const { projectId: updatedProject, spec } = (event as CustomEvent<SpecUpdatedDetail>).detail;
+      if (updatedProject !== projectId) return;
+      if (selectedSpec?.id === spec.id && viewMode === 'edit') importedDuringEdit = spec;
+      applyUpdatedSpec(spec, viewMode !== 'edit' && selectedSpec?.id === spec.id);
+    };
+    window.addEventListener(SPEC_UPDATED_EVENT, onUpdated);
+    return () => window.removeEventListener(SPEC_UPDATED_EVENT, onUpdated);
+  });
+  $effect(() => {
+    const imported = importedDuringEdit;
+    if (!imported || viewMode === 'edit') return;
+    importedDuringEdit = null;
+    if (selectedSpec?.id === imported.id) selectedSpec = imported;
+  });
+
+  function applyUpdatedSpec(detail: SpecDetail, refreshDetail = true): void {
+    if (refreshDetail) selectedSpec = detail;
+    allSpecs = allSpecs.map((spec) =>
+      spec.id === detail.id
+        ? {
+            ...spec,
+            title: detail.title,
+            status: detail.status,
+            updatedAt: detail.updatedAt,
+            version: detail.version,
+          }
+        : spec
+    );
+  }
+
   async function handleUpdateSpec(data: UpdateSpecRequest): Promise<void> {
     if (!selectedSpec) return;
+    if (importedDuringEdit?.id === selectedSpec.id) {
+      toast.error(
+        'This spec changed through an import. Close the form and reopen it to edit the latest version.'
+      );
+      return;
+    }
     formLoading = true;
     try {
       const authState = getAuthState();
       if (!authState.user?.tenantId) return;
 
       const detail = await updateSpec(authState.user.tenantId, projectId, selectedSpec.id, data);
-      selectedSpec = detail;
-      allSpecs = allSpecs.map((spec) =>
-        spec.id === detail.id
-          ? {
-              ...spec,
-              title: detail.title,
-              status: detail.status,
-              updatedAt: detail.updatedAt,
-              version: detail.version,
-            }
-          : spec
-      );
+      applyUpdatedSpec(detail);
       viewMode = 'detail';
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to update spec');
@@ -746,7 +782,12 @@
   const { confirmAction } = createConfirmation(() => `${projectId}/${selectedSpec?.id}`);
   const detailChat = createDetailChat(() =>
     viewMode === 'detail' && selectedSpec
-      ? { projectId, entityType: 'Spec', entityId: selectedSpec.id }
+      ? {
+          projectId,
+          entityType: 'Spec',
+          entityId: selectedSpec.id,
+          canProposeSpec: selectedSpec.status === 'Draft' && !selectedSpec.validTo,
+        }
       : undefined
   );
 </script>
@@ -1086,20 +1127,42 @@
                 {#if detailChat.visible}
                   <DetailChatToggle open={detailChat.open} onclick={detailChat.toggle} />
                 {/if}
-                {#if selectedSpec!.status !== 'Locked'}
-                  <Dropdown position="bottom-right">
-                    {#snippet trigger({ toggle, open })}
-                      <IconButton
-                        onclick={toggle}
-                        ariaHasPopup
-                        ariaExpanded={open}
-                        icon="more-vertical"
-                        variant="ghost"
-                        size="sm"
-                        title="More actions"
-                      />
-                    {/snippet}
-                    <div class="py-1 min-w-[160px]">
+                <Dropdown position="bottom-right">
+                  {#snippet trigger({ toggle, open })}
+                    <IconButton
+                      onclick={toggle}
+                      ariaHasPopup
+                      ariaExpanded={open}
+                      icon="more-vertical"
+                      variant="ghost"
+                      size="sm"
+                      title="More actions"
+                    />
+                  {/snippet}
+                  <div class="py-1 min-w-[160px]">
+                    <Button
+                      variant="unstyled"
+                      onclick={() =>
+                        selectedSpec &&
+                        RouterService.navigate(
+                          specDocPath(projectId, selectedSpec.id, selectedSpec.version)
+                        )}
+                      class="w-full text-left px-3 py-1.5 text-xs font-medium hover:bg-[var(--color-surface-200)] transition-colors text-[var(--color-text-primary)] flex items-center gap-2"
+                    >
+                      <Icon name="file-text" size="xs" />
+                      Doc
+                    </Button>
+                    {#if selectedSpec!.status !== 'Locked'}
+                      <Button
+                        variant="unstyled"
+                        onclick={() =>
+                          selectedSpec &&
+                          RouterService.navigate(specImportPath(projectId, selectedSpec.id))}
+                        class="w-full text-left px-3 py-1.5 text-xs font-medium hover:bg-[var(--color-surface-200)] transition-colors text-[var(--color-text-primary)] flex items-center gap-2"
+                      >
+                        <Icon name="upload" size="xs" />
+                        Import YAML / Markdown…
+                      </Button>
                       <Button
                         variant="unstyled"
                         onclick={handleDeactivateSpec}
@@ -1108,9 +1171,9 @@
                         <Icon name="lock" size="xs" />
                         Deactivate
                       </Button>
-                    </div>
-                  </Dropdown>
-                {/if}
+                    {/if}
+                  </div>
+                </Dropdown>
                 <IconButton
                   icon="x"
                   variant="ghost"
@@ -1149,6 +1212,9 @@
               {memberCandidates}
               initialData={{
                 code: selectedSpec.code,
+                id: selectedSpec.id,
+                version: selectedSpec.version,
+                status: selectedSpec.status,
                 title: selectedSpec.title,
                 description: selectedSpec.description,
                 decision: selectedSpec.decision,
@@ -1157,6 +1223,7 @@
                 outOfScope: selectedSpec.outOfScope,
                 definitions: selectedSpec.definitions,
                 acceptanceCriteria: selectedSpec.acceptanceCriteria,
+                acceptanceConditions: selectedSpec.acceptanceConditions,
                 owners: selectedSpec.owners,
                 reviewTrigger: selectedSpec.reviewTrigger,
                 requirementId: selectedSpec.requirementId ?? undefined,

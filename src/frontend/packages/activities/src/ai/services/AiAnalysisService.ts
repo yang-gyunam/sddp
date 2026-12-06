@@ -10,7 +10,10 @@ export interface AiAnalysisClient {
 
 function createUnavailableAiAnalysis(): AiAnalysisClient {
   return {
-    async getReportsByTarget(_targetId: string, _type?: AiAnalysisType): Promise<AiReportSummary[]> {
+    async getReportsByTarget(
+      _targetId: string,
+      _type?: AiAnalysisType
+    ): Promise<AiReportSummary[]> {
       return [];
     },
     async getReportById(_reportId: string): Promise<AiReport> {
@@ -23,7 +26,9 @@ function createUnavailableAiAnalysis(): AiAnalysisClient {
 }
 
 export function createAiAnalysisService(tenantId: string, projectId: string): AiAnalysisClient {
-  return editionSlot('createAiAnalysisService')?.(tenantId, projectId) ?? createUnavailableAiAnalysis();
+  return (
+    editionSlot('createAiAnalysisService')?.(tenantId, projectId) ?? createUnavailableAiAnalysis()
+  );
 }
 
 export function resetAiAnalysisService(): void {

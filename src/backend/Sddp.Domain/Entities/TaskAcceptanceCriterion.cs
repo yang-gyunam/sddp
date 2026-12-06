@@ -39,4 +39,11 @@ public class TaskAcceptanceCriterion : EntityBase
         Description = description;
         MarkAsModified();
     }
+
+    internal void SetSortOrder(int sortOrder)
+    {
+        if (SortOrder == sortOrder) return;
+        SortOrder = sortOrder;
+        MarkAsModified();
+    }
 }

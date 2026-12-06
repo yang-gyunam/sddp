@@ -1,6 +1,5 @@
 <script lang="ts">
   import type {
-    TermCategory,
     GlossaryTermDetail,
     CreateGlossaryTermRequest,
     UpdateGlossaryTermRequest,
@@ -11,12 +10,29 @@
     isFormValid as calcIsFormValid,
     buildCreateRequest,
   } from '../../utils/glossary-form.utils';
+  import {
+    glossaryContentDiagnostics,
+    glossaryContentToForm,
+    glossaryEditRequest,
+    glossaryFormToContent,
+    glossaryFormValues,
+    hasGlossaryFormContent,
+  } from '../../utils/glossary-yaml-form';
+  import { decodeGlossaryContent, encodeGlossaryContent } from '../../services/GlossaryService';
+  import ContentYamlTools from '../../../shared/content/ContentYamlTools.svelte';
+  import {
+    contentFileName,
+    downloadText,
+    type ContentBody,
+  } from '../../../shared/content/content-import';
   import { Icon, Button, IconButton, Input, Textarea, Combobox } from '@sddp/ui';
   import type { ComboboxOption } from '@sddp/ui';
-  import { CollapsibleGroup } from '@sddp/shell';
+  import { CollapsibleGroup, createConfirmation } from '@sddp/shell';
 
   interface Props {
     term?: GlossaryTermDetail | null;
+    tenantId?: string;
+    projectId?: string;
     conflictResult?: GlossaryConflictResult | null;
     conflictLoading?: boolean;
     loading?: boolean;
@@ -38,6 +54,8 @@
 
   let {
     term = null,
+    tenantId = '',
+    projectId = '',
     conflictResult = null,
     conflictLoading = false,
     loading = false,
@@ -63,31 +81,13 @@
   let basicExpanded = $state(true);
   let referencesExpanded = $state(true);
 
-  // Helper to build form data from a term (avoids state_referenced_locally warning)
-  function buildFormData(t?: GlossaryTermDetail | null) {
-    return {
-      term: t?.term ?? '',
-      definition: t?.definition ?? '',
-      category: (t?.category ?? 'Business') as TermCategory,
-      source: t?.source ?? '',
-      synonyms: t?.synonyms ?? '',
-      abbreviation: t?.abbreviation ?? '',
-      usageExamples: [...(t?.usageExamples ?? [])] as string[],
-      relatedTermIds: [...(t?.relatedTermIds ?? [])] as string[],
-      sourceSpecId: t?.sourceSpecId ?? '',
-      sourceConversationId: t?.sourceConversationId ?? '',
-      sourceRequirementId: t?.sourceRequirementId ?? '',
-      ownerUserId: t?.owner?.id ?? '',
-    };
-  }
-
   // Form state - mutable $state for user interaction (initialized empty, $effect syncs from prop)
-  let formData = $state(buildFormData());
+  let formData = $state(glossaryFormValues());
 
   // Sync form when term prop changes (edit mode: partial → full detail)
   $effect(() => {
     if (!term) return;
-    formData = buildFormData(term);
+    formData = glossaryFormValues(term);
   });
 
   let newExample = $state('');
@@ -97,22 +97,37 @@
   function handleSubmit() {
     if (!isFormValid || loading) return;
 
-    const data: CreateGlossaryTermRequest | UpdateGlossaryTermRequest = buildCreateRequest({
-      term: formData.term,
-      definition: formData.definition,
-      category: formData.category,
-      source: formData.source,
-      synonyms: formData.synonyms,
-      abbreviation: formData.abbreviation,
-      usageExamples: formData.usageExamples,
-      relatedTermIds: formData.relatedTermIds,
-      sourceSpecId: formData.sourceSpecId,
-      sourceConversationId: formData.sourceConversationId,
-      sourceRequirementId: formData.sourceRequirementId,
-      ownerUserId: formData.ownerUserId,
-    });
+    onSubmit?.(term ? glossaryEditRequest(formData, term) : buildCreateRequest(formData));
+  }
 
-    onSubmit?.(data);
+  const yamlScope = () => `${tenantId}:${projectId}:${term?.id ?? 'create'}`;
+  const { confirmAction } = createConfirmation(yamlScope);
+
+  async function fillYaml(body: ContentBody): Promise<string[] | null> {
+    const scope = yamlScope();
+    const decoded = await decodeGlossaryContent(tenantId, projectId, 'yaml', body);
+    if (scope !== yamlScope()) return null;
+    if (
+      hasGlossaryFormContent(formData) &&
+      !(await confirmAction('Replace the values in this form with the YAML content?', {
+        title: 'Fill form from YAML',
+        confirmLabel: 'Replace values',
+      }))
+    ) {
+      return null;
+    }
+    if (scope !== yamlScope()) return null;
+    formData = glossaryContentToForm(decoded.content, term);
+    return glossaryContentDiagnostics(decoded, term);
+  }
+
+  async function exportYaml(): Promise<void> {
+    const scope = yamlScope();
+    const content = glossaryFormToContent(formData, term);
+    const { text } = await encodeGlossaryContent(tenantId, projectId, 'yaml', content);
+    if (scope === yamlScope()) {
+      downloadText(text, contentFileName(content.source.term, 'glossary', 'yaml'), 'yaml');
+    }
   }
 
   function handleCheckConflict() {
@@ -144,6 +159,15 @@
     handleSubmit();
   }}
 >
+  {#if tenantId && projectId}
+    <ContentYamlTools
+      label="Glossary YAML"
+      testId="glossary-yaml-tools"
+      disabled={loading}
+      onFill={fillYaml}
+      onExport={exportYaml}
+    />
+  {/if}
   <!-- Basic Information -->
   <CollapsibleGroup
     title="Basic Information"

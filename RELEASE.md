@@ -1,28 +1,19 @@
-# v0.9.0 (Free Edition)
+# SDDP v0.10.0 — Free Edition
 
-## Server setup and health
+## Versioned YAML and Markdown
 
-- Start a new Docker installation with `make docker-setup`.
-- Check the effective API configuration before startup and pin an approved configuration fingerprint.
-- Readiness detects Redis authentication and connection failures. The app status bar shows `FREE` next to the version.
-- Docker Compose builds a CPU-only Whisper service for local dictation. Existing model volumes can be reused. [Speech-to-text setup](docs/public-guide.md#quick-start-docker-only)
+- Export a specification, requirement, glossary term, task, tracked artifact, or Knowledge page as YAML or Markdown.
+- Paste YAML into a create or edit form. To update an existing record from a file, choose **Import** from its detail menu, review the differences, and apply the changes.
+- If the record changes after preview, open a fresh preview before applying. An open specification or requirement editor keeps its unsaved draft and blocks a stale save.
 
-## Backup and recovery
+## Printable A4 documents
 
-- Request a server backup or restore verification from System Settings or `sddp-cli` and follow the same job status in both.
-- Restore a local or encrypted offsite backup on a recovery host with `sddp-cli backup restore`, even if the original API is offline.
-- Create and restore project snapshots from Project Settings or `sddp-cli snapshot`. Each restore creates a safety snapshot.
+- Choose **Doc** from the detail view’s **…** menu to open the record as an A4 document in a new tab.
+- Navigate by section using the table of contents. Print from the browser to keep the page layout and page breaks shown in the Doc tab.
 
-## Project access and scheduled work
-
-- Apply project access revocations to open connections.
-- Keep scheduled work in PostgreSQL so it survives an API restart.
-- Use stable delivery IDs to suppress repeated notifications on supported paths.
-
-## Upgrade precautions
+## Installation and upgrades
 
 - For a new installation, follow the [Docker quick start](docs/public-guide.md#quick-start-docker-only).
-- To upgrade from Free 0.8.x, keep writes fenced while taking the backup and moving PostgreSQL to Ubuntu 24.04. Keep the previous volumes for rollback. [PostgreSQL transition and writer fence](scripts/upgrade/README.md#move-postgresql-to-the-ubuntu-2404-image)
-- Apply V034, update the API and frontend together, and check that `/health` returns HTTP 200 before reopening access. Follow the [Free 0.9.0 upgrade guide](docs/public-guide.md#upgrade-free-08x-to-090).
-
-See the [changelog](CHANGELOG.md) for details and the [Free edition guide](docs/public-guide.md#free-edition-support-scope) for edition scope.
+- When upgrading from Free 0.8.x, complete the database transition and V034 migration first. [Upgrade from Free 0.8.x](docs/public-guide.md#upgrade-free-08x-to-090)
+- If your PostgreSQL server uses GSSAPI encryption, set the encryption mode explicitly before upgrading. The API no longer attempts it by default. [Full changelog](CHANGELOG.md)
+- Update the API and web together and verify that `/health` returns HTTP 200 before reopening access. API clients that handle link errors should review the two error-code changes in the [full changelog](CHANGELOG.md).

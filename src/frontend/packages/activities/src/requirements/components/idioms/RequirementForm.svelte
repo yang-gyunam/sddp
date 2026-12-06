@@ -7,12 +7,28 @@
 <script lang="ts">
   import { Input, Textarea, Select, Combobox } from '@sddp/ui';
   import type { SelectOption, ComboboxOption } from '@sddp/ui';
-  import { CollapsibleGroup } from '@sddp/shell';
+  import { CollapsibleGroup, createConfirmation } from '@sddp/shell';
   import type {
+    RequirementLevel,
     RequirementPriority,
+    RequirementStatus,
     CreateRequirementRequest,
     UpdateRequirementRequest,
   } from '../../types';
+  import ContentYamlTools from '../../../shared/content/ContentYamlTools.svelte';
+  import { downloadText, type ContentBody } from '../../../shared/content/content-import';
+  import {
+    decodeRequirementContent,
+    encodeRequirementContent,
+  } from '../../services/RequirementService';
+  import {
+    hasRequirementFormContent,
+    requirementContentToForm,
+    requirementFormToContent,
+    requirementYamlFileName,
+    type RequirementFormIdentity,
+    type RequirementFormValues,
+  } from '../../utils/requirement-yaml-form';
 
   interface Props {
     mode: 'create' | 'edit';
@@ -24,7 +40,15 @@
       parentId?: string;
       ownerUserId?: string;
       conversationId?: string;
+      /** Saved requirement identity (edit form): written to the exported YAML source. */
+      id?: string;
+      version?: string;
+      status?: RequirementStatus;
+      level?: RequirementLevel;
     };
+    /** With both, the form offers YAML import / export. */
+    tenantId?: string;
+    projectId?: string;
     parentCandidates?: ComboboxOption[];
     memberCandidates?: ComboboxOption[];
     conversationCandidates?: ComboboxOption[];
@@ -42,6 +66,8 @@
   let {
     mode,
     initialData = {},
+    tenantId = '',
+    projectId = '',
     parentCandidates = [],
     memberCandidates = [],
     conversationCandidates = [],
@@ -77,6 +103,67 @@
     ownerUserId = initialData.ownerUserId || '';
     conversationId = initialData.conversationId || '';
   });
+
+  const identity = $derived<RequirementFormIdentity>({
+    mode,
+    id: initialData.id,
+    code: mode === 'edit' ? initialData.code : undefined,
+    version: initialData.version,
+    status: initialData.status,
+    level: initialData.level,
+  });
+
+  function currentValues(): RequirementFormValues {
+    return { code, title, description, priority, parentId, ownerUserId, conversationId };
+  }
+
+  function applyValues(values: RequirementFormValues): void {
+    code = values.code;
+    title = values.title;
+    description = values.description;
+    priority = values.priority;
+    parentId = values.parentId;
+    ownerUserId = values.ownerUserId;
+    conversationId = values.conversationId;
+    basicExpanded = true;
+    referencesExpanded = true;
+  }
+
+  // YAML import / export: fills the form only; saving stays explicit.
+  let yamlRequest = 0;
+  const yamlScope = () => `${projectId}:${initialData.id ?? mode}`;
+  const { confirmAction } = createConfirmation(yamlScope);
+
+  async function fillFromYaml(body: ContentBody): Promise<string[] | null> {
+    const request = ++yamlRequest;
+    const key = yamlScope();
+    const current = () => request === yamlRequest && key === yamlScope();
+    const decoded = await decodeRequirementContent(tenantId, projectId, 'yaml', body);
+    if (!current()) return null;
+    if (
+      hasRequirementFormContent(currentValues(), identity) &&
+      !(await confirmAction('Replace the values in this form with the YAML content?', {
+        title: 'Fill form from YAML',
+        confirmLabel: 'Replace values',
+      }))
+    )
+      return null;
+    if (!current()) return null;
+    const fill = requirementContentToForm(decoded, identity, currentValues());
+    applyValues(fill.values);
+    return fill.diagnostics;
+  }
+
+  async function exportYaml(): Promise<void> {
+    const values = currentValues();
+    const result = await encodeRequirementContent(
+      tenantId,
+      projectId,
+      'yaml',
+      requirementFormToContent(values, identity)
+    );
+    downloadText(result.text, requirementYamlFileName(identity.code ?? values.code), 'yaml');
+  }
 
   const priorityOptions: SelectOption[] = [
     { value: 'Low', label: 'Low' },
@@ -158,6 +245,16 @@
   }}
   class="flex flex-col gap-4 {className}"
 >
+  {#if tenantId && projectId}
+    <ContentYamlTools
+      label="Requirement YAML"
+      testId="requirement-yaml-tools"
+      disabled={loading}
+      onFill={fillFromYaml}
+      onExport={exportYaml}
+    />
+  {/if}
+
   <!-- Basic Information -->
   <CollapsibleGroup
     title="Basic Information"

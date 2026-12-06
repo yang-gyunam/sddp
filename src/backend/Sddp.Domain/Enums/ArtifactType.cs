@@ -88,5 +88,11 @@ public enum ArtifactType
     /// <summary>
     /// EF Core Configuration
     /// </summary>
-    Configuration = 16
+    Configuration = 16,
+
+    /// <summary>HTTP controller.</summary>
+    Controller = 17,
+
+    /// <summary>Request pipeline middleware.</summary>
+    Middleware = 18
 }

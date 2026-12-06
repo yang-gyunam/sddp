@@ -1,5 +1,11 @@
 import { fetchWithAuth } from '../../shared/api/fetchWithAuth';
 import type {
+  ContentBody,
+  ContentDecodeResult,
+  ContentFormat,
+} from '../../shared/content/content-import';
+import type { KnowledgeContent } from '../types/knowledge-content';
+import type {
   CreateKnowledgePageRequest,
   KnowledgePage,
   KnowledgePageTreeItem,
@@ -11,6 +17,34 @@ import type {
 
 function basePath(projectId: string): string {
   return `/projects/${encodeURIComponent(projectId)}/knowledge`;
+}
+
+export function decodeKnowledgeContent(
+  tenantId: string,
+  projectId: string,
+  format: ContentFormat,
+  body: ContentBody
+): Promise<ContentDecodeResult<KnowledgeContent>> {
+  return fetchWithAuth(`${basePath(projectId)}/${format}/decode`, {
+    method: 'POST',
+    body,
+    tenantId,
+    projectId,
+  });
+}
+
+export function encodeKnowledgeContent(
+  tenantId: string,
+  projectId: string,
+  format: ContentFormat,
+  body: KnowledgeContent
+): Promise<{ text: string }> {
+  return fetchWithAuth(`${basePath(projectId)}/${format}/encode`, {
+    method: 'POST',
+    body,
+    tenantId,
+    projectId,
+  });
 }
 
 export function getKnowledgeTree(

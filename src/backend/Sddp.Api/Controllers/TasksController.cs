@@ -180,6 +180,7 @@ public class TasksController : BaseApiController
     [ResourceScope<TaskItem>("id", OnNullProject = NullProjectPolicy.Personal)]
     [RequirePermission(PermissionCodes.TaskUpdate)]
     [Authorize(Policy = "NoAIWrite")]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> UpdateTask(
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,

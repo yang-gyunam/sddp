@@ -295,7 +295,9 @@ export class ConversationHubService {
 
       // Rejoin the conversation if we were in one
       if (this.currentConversationId) {
-        await reconnectingConnection.invoke('JoinConversation', this.currentConversationId).catch(console.error);
+        await reconnectingConnection
+          .invoke('JoinConversation', this.currentConversationId)
+          .catch(console.error);
       }
       if (this.connection === reconnectingConnection) this.invokeCallbacks('onReconnected');
     });

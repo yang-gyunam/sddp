@@ -212,6 +212,36 @@ export interface UpdateGlossaryTermRequest {
   sourceConversationId?: string;
   sourceRequirementId?: string;
   ownerUserId?: string;
+  expectedVersion?: string;
+  expectedUpdatedAt?: string;
+}
+
+export const GLOSSARY_CONTENT_SCHEMA_VERSION = 1;
+
+export interface GlossaryContentFields {
+  definition: string;
+  category: TermCategory;
+  synonyms: string;
+  abbreviation: string;
+  usageExamples: string[];
+  relatedTermIds: string[];
+  source: string;
+  sourceSpecId: string;
+  sourceConversationId: string;
+  sourceRequirementId: string;
+  ownerUserId: string;
+}
+
+export interface GlossaryContentModel {
+  schemaVersion: number;
+  kind: 'sddp.glossary';
+  source: {
+    term: string;
+    termId?: string | null;
+    version?: string | null;
+    status?: GlossaryTermStatus | null;
+  };
+  fields: GlossaryContentFields;
 }
 
 /**

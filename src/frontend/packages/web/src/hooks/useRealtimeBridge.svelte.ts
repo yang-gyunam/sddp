@@ -474,7 +474,10 @@ export function useRealtimeBridge(params: RealtimeBridgeParams) {
           void params.onLoadChannels(event.projectId);
         }
 
-        if (event.createdByUserId !== getAuthState().user?.id && !announcedChannelIds.has(event.conversationId)) {
+        if (
+          event.createdByUserId !== getAuthState().user?.id &&
+          !announcedChannelIds.has(event.conversationId)
+        ) {
           announcedChannelIds.add(event.conversationId);
           toast.info(`#${event.channelName} channel create.`);
         }

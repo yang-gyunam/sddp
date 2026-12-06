@@ -9,16 +9,18 @@ export type ConversationAiScope = () => {
   containerId: string;
   readonly?: boolean;
 };
-export type ConversationAiReload = (isCurrent: () => boolean, outputId?: string) => Promise<readonly { id: string }[]>;
+export type ConversationAiReload = (
+  isCurrent: () => boolean,
+  outputId?: string
+) => Promise<readonly { id: string }[]>;
 
 /** Availability only: asking the AI needs the edition's implementation. */
-function createAvailabilityOnlyRun(
-  scope: ConversationAiScope,
-  _reload: ConversationAiReload
-) {
+function createAvailabilityOnlyRun(scope: ConversationAiScope, _reload: ConversationAiReload) {
   const capability = createResourceAiCapability(scope);
   return {
-    get view() { return capability.view('ai.conversation'); },
+    get view() {
+      return capability.view('ai.conversation');
+    },
     refreshAvailability: capability.refresh,
     canAsk: false,
     ask: async (_message: Message) => {},
@@ -27,6 +29,12 @@ function createAvailabilityOnlyRun(
 
 export type ConversationAiRun = ReturnType<typeof createAvailabilityOnlyRun>;
 
-export function createConversationAiRun(scope: ConversationAiScope, reload: ConversationAiReload): ConversationAiRun {
-  return editionSlot('createConversationAiRun')?.(scope, reload) ?? createAvailabilityOnlyRun(scope, reload);
+export function createConversationAiRun(
+  scope: ConversationAiScope,
+  reload: ConversationAiReload
+): ConversationAiRun {
+  return (
+    editionSlot('createConversationAiRun')?.(scope, reload) ??
+    createAvailabilityOnlyRun(scope, reload)
+  );
 }

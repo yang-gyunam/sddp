@@ -27,8 +27,12 @@ export function createSharedParticipantExtension(_scope: () => ParticipantScope)
     get participants(): ExtensionMember[] {
       return [];
     },
-    get canReadCandidates() { return false; },
-    get canManageCandidates() { return false; },
+    get canReadCandidates() {
+      return false;
+    },
+    get canManageCandidates() {
+      return false;
+    },
     get canManage() {
       return false;
     },
@@ -54,6 +58,11 @@ export function createSharedParticipantExtension(_scope: () => ParticipantScope)
 
 export type ProjectParticipantExtension = ReturnType<typeof createSharedParticipantExtension>;
 
-export function createProjectParticipantExtension(scope: () => ParticipantScope): ProjectParticipantExtension {
-  return editionSlot('createProjectParticipantExtension')?.(scope) ?? createSharedParticipantExtension(scope);
+export function createProjectParticipantExtension(
+  scope: () => ParticipantScope
+): ProjectParticipantExtension {
+  return (
+    editionSlot('createProjectParticipantExtension')?.(scope) ??
+    createSharedParticipantExtension(scope)
+  );
 }

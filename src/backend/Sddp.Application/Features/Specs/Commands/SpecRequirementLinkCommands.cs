@@ -3,6 +3,7 @@ using Sddp.Abstractions.DTOs;
 using Sddp.Abstractions.Exceptions;
 using Sddp.Abstractions.Interfaces;
 using Sddp.Abstractions.ValueObjects;
+using Sddp.Application.Features.References;
 using Sddp.Application.Requests;
 using Sddp.Domain.Entities;
 
@@ -34,7 +35,6 @@ public sealed class LinkSpecRequirementCommandHandler : IRequestHandler<LinkSpec
     public async Task<SpecDto?> Handle(LinkSpecRequirementCommand request, CancellationToken cancellationToken)
     {
         var specRepo = _unitOfWork.Repository<Spec>();
-        var requirementRepo = _unitOfWork.Repository<Requirement>();
 
         var spec = await (specRepo.GetByIdAsync(request.SpecId, cancellationToken)).ConfigureAwait(false);
         if (spec is null
@@ -45,14 +45,8 @@ public sealed class LinkSpecRequirementCommandHandler : IRequestHandler<LinkSpec
             return null;
         }
 
-        var requirement = await (requirementRepo.GetByIdAsync(request.RequirementId, cancellationToken)).ConfigureAwait(false);
-        if (requirement is null
-            || requirement.TenantId != request.TenantId
-            || requirement.ProjectId != request.ProjectId
-            || !requirement.IsActive)
-        {
-            throw new SddpException("LINK_ERROR", "Requirement not found");
-        }
+        await ProjectReferenceAccess.RequireRequirementAsync(_unitOfWork, request.TenantId, request.ProjectId,
+            request.RequirementId.ToString(), cancellationToken).ConfigureAwait(false);
 
         var linkResult = spec.LinkRequirement(request.RequirementId);
         linkResult.EnsureSuccess("LINK_ERROR");

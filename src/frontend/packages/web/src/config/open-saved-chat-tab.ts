@@ -4,7 +4,13 @@ import { editionSlot } from '@sddp/activities/edition';
 export function openSavedChatTab(
   canonicalPath: string,
   canAccess: (projectId: string) => boolean,
-  openAccessDeniedTab: (title: string, icon: string, path: string, menu: string, message: string) => void
+  openAccessDeniedTab: (
+    title: string,
+    icon: string,
+    path: string,
+    menu: string,
+    message: string
+  ) => void
 ): boolean {
   return editionSlot('openSavedChatTab')?.(canonicalPath, canAccess, openAccessDeniedTab) ?? false;
 }

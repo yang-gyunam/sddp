@@ -17,6 +17,7 @@ public sealed class CreateKnowledgePageCommandValidator
             .Must(BeValidIdOrEmpty)
             .WithMessage("ParentId must be a valid ID.");
         RuleFor(command => command.Dto.Template).MaximumLength(100);
+        RuleFor(command => command.Dto.Slug).MaximumLength(200);
     }
 
     private static bool NotEmptyId(GlobalUniqueId id) => !id.IsEmpty;

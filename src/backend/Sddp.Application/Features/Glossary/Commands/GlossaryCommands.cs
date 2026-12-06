@@ -5,6 +5,7 @@ using Sddp.Abstractions.Exceptions;
 using Sddp.Abstractions.Interfaces;
 using Sddp.Abstractions.ValueObjects;
 using Sddp.Application.Features.Glossary;
+using Sddp.Application.Features.References;
 using Sddp.Application.Requests;
 using Sddp.Domain.Entities;
 
@@ -51,34 +52,6 @@ public sealed class CreateGlossaryTermCommandHandler : IRequestHandler<CreateGlo
             throw new SddpException("VALIDATION_ERROR", $"Term '{request.Dto.Term}' already exists");
         }
 
-        GlobalUniqueId? sourceSpecId = null;
-        if (!string.IsNullOrEmpty(request.Dto.SourceSpecId)
-            && GlobalUniqueId.TryParse(request.Dto.SourceSpecId, out var parsedSpecId))
-        {
-            sourceSpecId = parsedSpecId;
-        }
-
-        GlobalUniqueId? sourceConversationId = null;
-        if (!string.IsNullOrEmpty(request.Dto.SourceConversationId)
-            && GlobalUniqueId.TryParse(request.Dto.SourceConversationId, out var parsedConvId))
-        {
-            sourceConversationId = parsedConvId;
-        }
-
-        GlobalUniqueId? sourceRequirementId = null;
-        if (!string.IsNullOrEmpty(request.Dto.SourceRequirementId)
-            && GlobalUniqueId.TryParse(request.Dto.SourceRequirementId, out var parsedReqId))
-        {
-            sourceRequirementId = parsedReqId;
-        }
-
-        GlobalUniqueId? ownerUserId = null;
-        if (!string.IsNullOrEmpty(request.Dto.OwnerUserId)
-            && GlobalUniqueId.TryParse(request.Dto.OwnerUserId, out var parsedOwnerId))
-        {
-            ownerUserId = parsedOwnerId;
-        }
-
         var term = new GlossaryTerm(
             request.TenantId,
             request.ProjectId,
@@ -88,27 +61,16 @@ public sealed class CreateGlossaryTermCommandHandler : IRequestHandler<CreateGlo
             request.UserId,
             request.Dto.Source,
             request.Dto.Synonyms,
-            request.Dto.Abbreviation,
-            sourceSpecId,
-            sourceConversationId,
-            sourceRequirementId,
-            ownerUserId);
+            request.Dto.Abbreviation);
 
         term.SetCreatedBy(request.UserId);
 
         if (request.Dto.UsageExamples?.Count > 0)
-        {
-            term.SetUsageExamples(request.Dto.UsageExamples);
-        }
+            term.SetUsageExamples(request.Dto.UsageExamples).EnsureSuccess("VALIDATION_ERROR");
 
-        if (request.Dto.RelatedTermIds?.Count > 0)
-        {
-            var relatedIds = request.Dto.RelatedTermIds
-                .Where(id => GlobalUniqueId.TryParse(id, out _))
-                .Select(GlobalUniqueId.Parse)
-                .ToList();
-            term.SetRelatedTerms(relatedIds);
-        }
+        await GlossaryReferenceAccess.ApplyAsync(_unitOfWork, term, request.UserId,
+            request.Dto.SourceSpecId, request.Dto.SourceConversationId, request.Dto.SourceRequirementId,
+            request.Dto.OwnerUserId, request.Dto.RelatedTermIds, cancellationToken).ConfigureAwait(false);
 
         await (termRepo.AddAsync(term, cancellationToken)).ConfigureAwait(false);
         await (_unitOfWork.SaveChangesAsync(cancellationToken)).ConfigureAwait(false);
@@ -176,6 +138,16 @@ public sealed class UpdateGlossaryTermCommandHandler : IRequestHandler<UpdateGlo
             return null;
         }
 
+        if (existingTerm.ValidTo is not null
+            || (request.Dto.ExpectedVersion is { } version && version != existingTerm.Version.ToString())
+            // A save response can include a sub-microsecond digit that PostgreSQL does not store.
+            || (request.Dto.ExpectedUpdatedAt is { } updatedAt
+                && updatedAt.UtcTicks / TimeSpan.TicksPerMicrosecond
+                    != existingTerm.UpdatedAt.ToDateTimeOffset().UtcTicks / TimeSpan.TicksPerMicrosecond))
+        {
+            throw new ConflictException("The glossary term changed after you opened it. Reload its latest version.");
+        }
+
         // Capture old values for audit log (before modification)
         var oldDefinition = existingTerm.Definition;
         var oldCategory = existingTerm.Category.ToString();
@@ -204,67 +176,9 @@ public sealed class UpdateGlossaryTermCommandHandler : IRequestHandler<UpdateGlo
             examplesResult.EnsureSuccess("VALIDATION_ERROR");
         }
 
-        if (request.Dto.RelatedTermIds != null)
-        {
-            var relatedIds = request.Dto.RelatedTermIds
-                .Where(id => GlobalUniqueId.TryParse(id, out _))
-                .Select(GlobalUniqueId.Parse)
-                .ToList();
-            var relatedResult = newTerm.SetRelatedTerms(relatedIds);
-            relatedResult.EnsureSuccess("VALIDATION_ERROR");
-        }
-
-        // Handle SourceSpecId link/unlink
-        if (request.Dto.SourceSpecId != null)
-        {
-            if (string.IsNullOrEmpty(request.Dto.SourceSpecId))
-            {
-                newTerm.SetSourceSpec(null);
-            }
-            else if (GlobalUniqueId.TryParse(request.Dto.SourceSpecId, out var specId))
-            {
-                newTerm.SetSourceSpec(specId);
-            }
-        }
-
-        // Handle SourceConversationId link/unlink
-        if (request.Dto.SourceConversationId != null)
-        {
-            if (string.IsNullOrEmpty(request.Dto.SourceConversationId))
-            {
-                newTerm.SetSourceConversation(null);
-            }
-            else if (GlobalUniqueId.TryParse(request.Dto.SourceConversationId, out var convId))
-            {
-                newTerm.SetSourceConversation(convId);
-            }
-        }
-
-        // Handle SourceRequirementId link/unlink
-        if (request.Dto.SourceRequirementId != null)
-        {
-            if (string.IsNullOrEmpty(request.Dto.SourceRequirementId))
-            {
-                newTerm.SetSourceRequirement(null);
-            }
-            else if (GlobalUniqueId.TryParse(request.Dto.SourceRequirementId, out var reqId))
-            {
-                newTerm.SetSourceRequirement(reqId);
-            }
-        }
-
-        // Handle OwnerUserId assignment/unassignment
-        if (request.Dto.OwnerUserId != null)
-        {
-            if (string.IsNullOrEmpty(request.Dto.OwnerUserId))
-            {
-                newTerm.SetOwner(null);
-            }
-            else if (GlobalUniqueId.TryParse(request.Dto.OwnerUserId, out var ownerId))
-            {
-                newTerm.SetOwner(ownerId);
-            }
-        }
+        await GlossaryReferenceAccess.ApplyAsync(_unitOfWork, newTerm, request.UserId,
+            request.Dto.SourceSpecId, request.Dto.SourceConversationId, request.Dto.SourceRequirementId,
+            request.Dto.OwnerUserId, request.Dto.RelatedTermIds, cancellationToken).ConfigureAwait(false);
 
         // Expire old version and save new version
         existingTerm.Expire();
@@ -575,10 +489,10 @@ public sealed class AddGlossaryRelatedTermCommandHandler : IRequestHandler<AddGl
             return null;
         }
 
-        var relatedTerm = await (termRepo.GetByIdAsync(request.RelatedTermId, cancellationToken)).ConfigureAwait(false);
-        if (relatedTerm is null || !relatedTerm.IsActive)
+        if (!term.RelatedTermIds.Contains(request.RelatedTermId))
         {
-            throw new SddpException("ADD_RELATED_ERROR", "Related term not found");
+            await ProjectReferenceAccess.RequireGlossaryTermsAsync(_unitOfWork, request.TenantId,
+                request.ProjectId, [request.RelatedTermId], cancellationToken).ConfigureAwait(false);
         }
 
         var addRelatedResult = term.AddRelatedTerm(request.RelatedTermId);

@@ -70,6 +70,9 @@ export interface CreateKnowledgePageRequest {
   title: string;
   parentId?: string | null;
   template?: string | null;
+  slug?: string;
+  tags?: string[];
+  content?: JSONContent;
 }
 
 export interface UpdateKnowledgePageRequest {

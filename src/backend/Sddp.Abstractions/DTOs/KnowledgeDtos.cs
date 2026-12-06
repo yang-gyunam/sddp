@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Sddp.Abstractions.Models.Knowledge;
 
 namespace Sddp.Abstractions.DTOs;
 
@@ -37,7 +38,15 @@ public sealed record KnowledgePageDto(
 public sealed record CreateKnowledgePageDto(
     string Title,
     string? ParentId = null,
-    string? Template = null);
+    string? Template = null,
+    string? Slug = null,
+    IReadOnlyList<string>? Tags = null,
+    JsonElement? Content = null);
+
+public sealed record DecodedKnowledgeContentDto(
+    KnowledgeContent Content,
+    int InputSchemaVersion,
+    IReadOnlyList<string> Diagnostics);
 
 public sealed record UpdateKnowledgePageDto(
     string Title,

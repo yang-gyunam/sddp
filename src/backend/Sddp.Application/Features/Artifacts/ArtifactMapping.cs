@@ -17,7 +17,7 @@ internal static class ArtifactMapping
             ArtifactType: artifact.ArtifactType.ToString(),
             ContentHash: artifact.ContentHash,
             GeneratorVersion: artifact.GeneratorVersion,
-            TemplateVersion: artifact.TemplateVersion,
+            TemplateVersion: artifact.TemplateVersion ?? string.Empty,
             EntityName: artifact.EntityName,
             GlossaryTermId: artifact.GlossaryTermId?.ToString(),
             SourceConversationId: artifact.SourceConversationId?.ToString(),
@@ -87,7 +87,7 @@ internal static class ArtifactMapping
             UpdatedBy: updatedBy,
             Status: status,
             GeneratorVersion: artifact.GeneratorVersion,
-            TemplateVersion: artifact.TemplateVersion,
+            TemplateVersion: artifact.TemplateVersion ?? string.Empty,
             ContentHash: artifact.ContentHash,
             CreatedAt: artifact.CreatedAt.ToDateTimeOffset(),
             UpdatedAt: artifact.UpdatedAt.ToDateTimeOffset());

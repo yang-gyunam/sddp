@@ -849,7 +849,10 @@
       },
       onReconnected: () => {
         if (subscribed && conversationId === subscriptionConversationId) {
-          void loadMessages(true, () => subscribed && conversationId === subscriptionConversationId);
+          void loadMessages(
+            true,
+            () => subscribed && conversationId === subscriptionConversationId
+          );
         }
       },
       onError: (error) => {

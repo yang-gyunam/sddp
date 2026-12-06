@@ -241,6 +241,16 @@
       "svelte": "./dist/projects/pages/diagram-detail.js",
       "types": "./dist/projects/pages/diagram-detail.d.ts",
       "default": "./dist/projects/pages/diagram-detail.js"
+    },
+    "./projects/pages/entity-import": {
+      "svelte": "./dist/projects/pages/entity-import.js",
+      "types": "./dist/projects/pages/entity-import.d.ts",
+      "default": "./dist/projects/pages/entity-import.js"
+    },
+    "./projects/pages/entity-doc": {
+      "svelte": "./dist/projects/pages/entity-doc.js",
+      "types": "./dist/projects/pages/entity-doc.d.ts",
+      "default": "./dist/projects/pages/entity-doc.js"
     }
   },
   "files": [
@@ -269,6 +279,7 @@
     "d3-hierarchy": "^3.1.2",
     "d3-selection": "^3.0.0",
     "d3-zoom": "^3.0.0",
+    "dompurify": "3.5.0",
     "lucide": "1.25.0"
   },
   "peerDependencies": {

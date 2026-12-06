@@ -66,6 +66,7 @@ src/frontend/packages/web/src/**/*.d.ts
 src/frontend/packages/web/src/**/*.d.ts.map
 
 references/
+!/src/backend/Sddp.Application/Features/References/
 
 # SonarQube
 .sonarqube/

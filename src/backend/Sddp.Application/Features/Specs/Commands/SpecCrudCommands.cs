@@ -4,6 +4,7 @@ using Sddp.Abstractions.Enums;
 using Sddp.Abstractions.Exceptions;
 using Sddp.Abstractions.Interfaces;
 using Sddp.Abstractions.ValueObjects;
+using Sddp.Application.Features.References;
 using Sddp.Application.Requests;
 using Sddp.Domain.Entities;
 
@@ -54,41 +55,15 @@ public sealed class CreateSpecCommandHandler : IRequestHandler<CreateSpecCommand
             throw new SddpException("VALIDATION_ERROR", $"Spec with code '{request.Dto.Code}' already exists");
         }
 
-        GlobalUniqueId? requirementId = null;
-        if (!string.IsNullOrEmpty(request.Dto.RequirementId))
-        {
-            if (!GlobalUniqueId.TryParse(request.Dto.RequirementId, out var parsedRequirementId))
-            {
-                throw new SddpException("VALIDATION_ERROR", "Invalid requirement ID format");
-            }
+        GlobalUniqueId? requirementId = string.IsNullOrEmpty(request.Dto.RequirementId)
+            ? null
+            : await ProjectReferenceAccess.RequireRequirementAsync(_unitOfWork, request.TenantId, request.ProjectId,
+                request.Dto.RequirementId, cancellationToken).ConfigureAwait(false);
 
-            var requirementRepo = _unitOfWork.Repository<Requirement>();
-            var requirement = await (requirementRepo.GetByIdAsync(parsedRequirementId, cancellationToken)).ConfigureAwait(false);
-            if (requirement is null || !requirement.IsActive)
-            {
-                throw new SddpException("VALIDATION_ERROR", "Requirement not found");
-            }
-
-            requirementId = parsedRequirementId;
-        }
-
-        GlobalUniqueId? bornFromConversationId = null;
-        if (!string.IsNullOrEmpty(request.Dto.BornFromConversationId))
-        {
-            if (!GlobalUniqueId.TryParse(request.Dto.BornFromConversationId, out var parsedConversationId))
-            {
-                throw new SddpException("VALIDATION_ERROR", "Invalid Conversation ID format");
-            }
-
-            var conversationRepo = _unitOfWork.Repository<Conversation>();
-            var conversation = await (conversationRepo.GetByIdAsync(parsedConversationId, cancellationToken)).ConfigureAwait(false);
-            if (conversation is null || !conversation.IsActive)
-            {
-                throw new SddpException("VALIDATION_ERROR", "Conversation not found");
-            }
-
-            bornFromConversationId = parsedConversationId;
-        }
+        GlobalUniqueId? bornFromConversationId = string.IsNullOrEmpty(request.Dto.BornFromConversationId)
+            ? null
+            : await ProjectReferenceAccess.RequireConversationAsync(_unitOfWork, request.TenantId, request.ProjectId,
+                request.UserId, request.Dto.BornFromConversationId, cancellationToken).ConfigureAwait(false);
 
         var spec = new Spec(
             request.TenantId,
@@ -205,12 +180,14 @@ public sealed class UpdateSpecCommandHandler : IRequestHandler<UpdateSpecCommand
             request.Dto.AcceptanceConditions);
         updateResult.EnsureSuccess("VALIDATION_ERROR");
 
-        // Handle RequirementId link/unlink
+        // Handle RequirementId link/unlink. A changed reference is re-checked: it may come from an
+        // imported file. Re-sending the reference already linked grants nothing new.
         if (!string.IsNullOrEmpty(request.Dto.RequirementId))
         {
-            if (GlobalUniqueId.TryParse(request.Dto.RequirementId, out var reqId)
-                && spec.RequirementId != reqId)
+            if (!GlobalUniqueId.TryParse(request.Dto.RequirementId, out var reqId) || spec.RequirementId != reqId)
             {
+                reqId = await ProjectReferenceAccess.RequireRequirementAsync(_unitOfWork, request.TenantId, request.ProjectId,
+                    request.Dto.RequirementId, cancellationToken).ConfigureAwait(false);
                 var linkResult = spec.LinkRequirement(reqId);
                 linkResult.EnsureSuccess("VALIDATION_ERROR");
             }
@@ -224,9 +201,10 @@ public sealed class UpdateSpecCommandHandler : IRequestHandler<UpdateSpecCommand
         // Handle BornFromConversationId link/unlink
         if (!string.IsNullOrEmpty(request.Dto.BornFromConversationId))
         {
-            if (GlobalUniqueId.TryParse(request.Dto.BornFromConversationId, out var convId)
-                && spec.BornFromConversationId != convId)
+            if (!GlobalUniqueId.TryParse(request.Dto.BornFromConversationId, out var convId) || spec.BornFromConversationId != convId)
             {
+                convId = await ProjectReferenceAccess.RequireConversationAsync(_unitOfWork, request.TenantId, request.ProjectId,
+                    request.UserId, request.Dto.BornFromConversationId, cancellationToken).ConfigureAwait(false);
                 spec.LinkConversation(convId);
             }
         }

@@ -29,7 +29,9 @@ export type ArtifactType =
   | 'EntityJson'
   | 'UiComponent'
   | 'Documentation'
-  | 'Configuration';
+  | 'Configuration'
+  | 'Controller'
+  | 'Middleware';
 
 export const ARTIFACT_TYPES: ArtifactType[] = [
   'Entity',
@@ -49,6 +51,8 @@ export const ARTIFACT_TYPES: ArtifactType[] = [
   'UiComponent',
   'Documentation',
   'Configuration',
+  'Controller',
+  'Middleware',
 ];
 
 /**
@@ -315,6 +319,20 @@ export const ARTIFACT_TYPE_STYLES: Record<ArtifactType, ArtifactTypeStyle> = {
     borderColor: 'border-[var(--color-slate-500)]/20',
     label: 'Configuration',
     icon: 'sliders',
+  },
+  Controller: {
+    color: 'text-[var(--color-info-600)] dark:text-[var(--color-info-400)]',
+    bgColor: 'bg-[var(--color-info-500)]/10',
+    borderColor: 'border-[var(--color-info-500)]/20',
+    label: 'Controller',
+    icon: 'route',
+  },
+  Middleware: {
+    color: 'text-[var(--color-teal-600)] dark:text-[var(--color-teal-400)]',
+    bgColor: 'bg-[var(--color-teal-500)]/10',
+    borderColor: 'border-[var(--color-teal-500)]/20',
+    label: 'Middleware',
+    icon: 'workflow',
   },
 };
 

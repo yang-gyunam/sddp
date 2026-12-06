@@ -5,9 +5,23 @@
 <script lang="ts">
   import { Input, Icon, Spinner, Textarea, Combobox, Button } from '@sddp/ui';
   import type { ComboboxOption } from '@sddp/ui';
-  import { CollapsibleGroup } from '@sddp/shell';
+  import { CollapsibleGroup, createConfirmation } from '@sddp/shell';
   import { tick } from 'svelte';
-  import type { CreateSpecRequest, SpecAcceptanceCondition, UpdateSpecRequest } from '../../types';
+  import type { SpecAcceptanceCondition, SpecStatus } from '../../types';
+  import { decodeSpecYaml, encodeSpecYaml } from '../../services/SpecService';
+  import { requiresMatchingSpecSource } from '../../utils/spec-import';
+  import ContentYamlTools from '../../../shared/content/ContentYamlTools.svelte';
+  import { downloadText, type ContentBody } from '../../../shared/content/content-import';
+  import {
+    buildSpecSubmit,
+    cloneConditions,
+    hasSpecFormContent,
+    specContentToForm,
+    specFormToContent,
+    specYamlFileName,
+    type SpecFormIdentity,
+    type SpecFormValues,
+  } from '../../utils/spec-yaml-form';
   import AcceptanceConditionEditor from './AcceptanceConditionEditor.svelte';
   import GlossarySuggestionList from './GlossarySuggestionList.svelte';
   import type { GlossaryTermSummary } from '../../../glossary/types';
@@ -27,6 +41,9 @@
       acceptanceCriteria?: string;
       acceptanceConditions?: SpecAcceptanceCondition[];
       version?: string;
+      /** Saved spec id and status (edit form): written to the exported YAML source. */
+      id?: string;
+      status?: SpecStatus;
       owners?: string;
       reviewTrigger?: string;
       requirementId?: string;
@@ -110,10 +127,7 @@
     outOfScope = initialData.outOfScope || '';
     definitions = initialData.definitions || '';
     acceptanceCriteria = initialData.acceptanceCriteria || '';
-    acceptanceConditions = (initialData.acceptanceConditions ?? []).map((condition) => ({
-      ...condition,
-      test: condition.test ? { ...condition.test } : undefined,
-    }));
+    acceptanceConditions = cloneConditions(initialData.acceptanceConditions ?? []);
     ownerIds = (initialData.owners || '')
       .split(',')
       .map((s) => s.trim())
@@ -131,8 +145,87 @@
     }
   });
 
-  // Owners: comma-separated string for API
-  const owners = $derived(ownerIds.join(', '));
+  const identity = $derived<SpecFormIdentity>({
+    mode,
+    id: initialData.id,
+    code: mode === 'edit' ? initialData.code : undefined,
+    version: initialData.version,
+    status: initialData.status,
+  });
+
+  function currentValues(): SpecFormValues {
+    return {
+      code,
+      title,
+      description,
+      decision,
+      context,
+      scope,
+      outOfScope,
+      definitions,
+      acceptanceCriteria,
+      acceptanceConditions: cloneConditions(acceptanceConditions),
+      ownerIds: [...ownerIds],
+      reviewTrigger,
+      requirementId,
+      bornFromConversationId,
+    };
+  }
+
+  function applyValues(values: SpecFormValues): void {
+    code = values.code;
+    title = values.title;
+    description = values.description;
+    decision = values.decision;
+    context = values.context;
+    scope = values.scope;
+    outOfScope = values.outOfScope;
+    definitions = values.definitions;
+    acceptanceCriteria = values.acceptanceCriteria;
+    acceptanceConditions = cloneConditions(values.acceptanceConditions);
+    ownerIds = [...values.ownerIds];
+    reviewTrigger = values.reviewTrigger;
+    requirementId = values.requirementId;
+    bornFromConversationId = values.bornFromConversationId;
+    scopeExpanded = true;
+    criteriaExpanded = true;
+    governanceExpanded = true;
+    referencesExpanded = true;
+  }
+
+  // YAML import / export: fills the form only; saving stays explicit.
+  let yamlRequest = 0;
+  const yamlScope = () => `${projectId}:${initialData.id ?? mode}`;
+  const { confirmAction } = createConfirmation(yamlScope);
+
+  async function fillFromYaml(body: ContentBody): Promise<string[] | null> {
+    const request = ++yamlRequest;
+    const key = yamlScope();
+    const current = () => request === yamlRequest && key === yamlScope();
+    const decoded = await decodeSpecYaml(tenantId, projectId, body);
+    if (!current()) return null;
+    if (requiresMatchingSpecSource(body)) {
+      throw new Error('Open the original spec’s Import tab to preview and apply this YAML.');
+    }
+    if (
+      hasSpecFormContent(currentValues(), identity) &&
+      !(await confirmAction('Replace the values in this form with the YAML content?', {
+        title: 'Fill form from YAML',
+        confirmLabel: 'Replace values',
+      }))
+    )
+      return null;
+    if (!current()) return null;
+    const fill = specContentToForm(decoded, identity, currentValues());
+    applyValues(fill.values);
+    return fill.diagnostics;
+  }
+
+  async function exportYaml(): Promise<void> {
+    const values = currentValues();
+    const result = await encodeSpecYaml(tenantId, projectId, specFormToContent(values, identity));
+    downloadText(result.text, specYamlFileName(identity.code ?? values.code), 'yaml');
+  }
 
   // Available members excluding already selected owners
   const availableMembers = $derived(memberCandidates.filter((m) => !ownerIds.includes(m.value)));
@@ -320,50 +413,7 @@
 
   function handleSubmit(): void {
     if (!isValid || loading) return;
-
-    const markdown = acceptanceConditions.length ? acceptanceCriteria : acceptanceCriteria.trim();
-
-    if (mode === 'create') {
-      const data: CreateSpecRequest = {
-        code: code.trim(),
-        title: title.trim(),
-        description: description.trim(),
-        decision: decision.trim(),
-        context: context.trim(),
-        scope: scope.trim(),
-        outOfScope: outOfScope.trim(),
-        definitions: definitions.trim(),
-        acceptanceCriteria: markdown,
-        acceptanceConditions,
-        owners: owners.trim(),
-        reviewTrigger: reviewTrigger.trim(),
-      };
-      if (requirementId.trim()) {
-        data.requirementId = requirementId.trim();
-      }
-      if (bornFromConversationId.trim()) {
-        data.bornFromConversationId = bornFromConversationId.trim();
-      }
-      onSubmit(data);
-    } else {
-      const data: UpdateSpecRequest = {
-        title: title.trim(),
-        description: description.trim(),
-        decision: decision.trim(),
-        context: context.trim(),
-        scope: scope.trim(),
-        outOfScope: outOfScope.trim(),
-        definitions: definitions.trim(),
-        acceptanceCriteria: markdown,
-        acceptanceConditions: initialData.version ? acceptanceConditions : undefined,
-        expectedVersion: initialData.version,
-        owners: owners.trim(),
-        reviewTrigger: reviewTrigger.trim(),
-        requirementId: requirementId.trim() || undefined,
-        bornFromConversationId: bornFromConversationId.trim() || undefined,
-      };
-      onSubmit(data);
-    }
+    onSubmit(buildSpecSubmit(currentValues(), identity));
   }
 </script>
 
@@ -376,6 +426,14 @@
   }}
   class="flex flex-col gap-4 {className}"
 >
+  <ContentYamlTools
+    label="Spec YAML"
+    testId="spec-yaml-tools"
+    disabled={loading}
+    onFill={fillFromYaml}
+    onExport={exportYaml}
+  />
+
   <!-- Basic Information -->
   <CollapsibleGroup
     title="Basic Information"

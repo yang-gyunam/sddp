@@ -1,14 +1,20 @@
+using System.Text.Json;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Sddp.Abstractions.Constants;
 using Sddp.Abstractions.DTOs;
 using Sddp.Abstractions.Enums;
+using Sddp.Abstractions.Models.Knowledge;
 using Sddp.Abstractions.ValueObjects;
 using Sddp.Api.Authorization;
+using Sddp.Application.Features.Knowledge;
 using Sddp.Application.Features.Knowledge.Commands;
 using Sddp.Application.Features.Knowledge.Queries;
 using Sddp.Domain.Entities;
+using Sddp.Infrastructure.Services.Content;
+using Sddp.Infrastructure.Services.Knowledge;
+using YamlDotNet.Core;
 
 namespace Sddp.Api.Controllers;
 
@@ -28,6 +34,94 @@ public sealed class KnowledgeController : BaseApiController
     {
         _sender = sender;
         _authorizationService = authorizationService;
+    }
+
+    [HttpPost("yaml/decode")]
+    [ResourceScope<Project>("projectId")]
+    [RequirePermission(PermissionCodes.KnowledgeRead)]
+    [Authorize(Policy = "NoAIWrite")]
+    [ProducesResponseType(typeof(ApiResponse<DecodedKnowledgeContentDto>), StatusCodes.Status200OK)]
+    public IActionResult DecodeYaml(Guid projectId,
+        [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
+        [FromHeader(Name = "X-Project-Id")] string? projectIdHeader,
+        [FromBody] DecodeContentYamlDto dto) =>
+        DecodeContent(projectId, tenantIdHeader, projectIdHeader, dto, "yaml", text =>
+        {
+            var content = KnowledgeYaml.ReadAny(text, out var version);
+            return new(content, version, []);
+        });
+
+    [HttpPost("yaml/encode")]
+    [ResourceScope<Project>("projectId")]
+    [RequirePermission(PermissionCodes.KnowledgeRead)]
+    [Authorize(Policy = "NoAIWrite")]
+    [ProducesResponseType(typeof(ApiResponse<ContentYamlDto>), StatusCodes.Status200OK)]
+    public IActionResult EncodeYaml(Guid projectId,
+        [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
+        [FromHeader(Name = "X-Project-Id")] string? projectIdHeader,
+        [FromBody] KnowledgeContent content) =>
+        EncodeContent(projectId, tenantIdHeader, projectIdHeader, content, KnowledgeYaml.Write);
+
+    [HttpPost("markdown/decode")]
+    [ResourceScope<Project>("projectId")]
+    [RequirePermission(PermissionCodes.KnowledgeRead)]
+    [Authorize(Policy = "NoAIWrite")]
+    [ProducesResponseType(typeof(ApiResponse<DecodedKnowledgeContentDto>), StatusCodes.Status200OK)]
+    public IActionResult DecodeMarkdown(Guid projectId,
+        [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
+        [FromHeader(Name = "X-Project-Id")] string? projectIdHeader,
+        [FromBody] DecodeContentYamlDto dto) =>
+        DecodeContent(projectId, tenantIdHeader, projectIdHeader, dto, "markdown", text =>
+        {
+            var content = KnowledgeMarkdown.Read(text, out var version, out var diagnostics);
+            return new(content, version, diagnostics);
+        });
+
+    [HttpPost("markdown/encode")]
+    [ResourceScope<Project>("projectId")]
+    [RequirePermission(PermissionCodes.KnowledgeRead)]
+    [Authorize(Policy = "NoAIWrite")]
+    [ProducesResponseType(typeof(ApiResponse<ContentYamlDto>), StatusCodes.Status200OK)]
+    public IActionResult EncodeMarkdown(Guid projectId,
+        [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
+        [FromHeader(Name = "X-Project-Id")] string? projectIdHeader,
+        [FromBody] KnowledgeContent content) =>
+        EncodeContent(projectId, tenantIdHeader, projectIdHeader, content, KnowledgeMarkdown.Write);
+
+    private IActionResult DecodeContent(Guid projectId, string? tenantHeader, string? projectHeader,
+        DecodeContentYamlDto dto, string field, Func<string, DecodedKnowledgeContentDto> read)
+    {
+        var error = RequireKnowledgeScope(projectId, tenantHeader, projectHeader, out _, out _)
+            ?? RequireUserId(out _, unauthorizedIfMissing: true);
+        if (error is not null) return error;
+        try
+        {
+            var decoded = read(ContentYaml.DecodeInput(dto.Text, dto.ContentBase64));
+            KnowledgeContentParser.Parse(decoded.Content.Fields.Content);
+            return Ok(ApiResponse<DecodedKnowledgeContentDto>.Ok(decoded));
+        }
+        catch (Exception ex) when (ex is InvalidDataException or FormatException or YamlException or JsonException)
+        {
+            return ValidationErrorResponse($"{field}: {ex.Message}");
+        }
+    }
+
+    private IActionResult EncodeContent(Guid projectId, string? tenantHeader, string? projectHeader,
+        KnowledgeContent? content, Func<KnowledgeContent, string> write)
+    {
+        var error = RequireKnowledgeScope(projectId, tenantHeader, projectHeader, out _, out _)
+            ?? RequireUserId(out _, unauthorizedIfMissing: true);
+        if (error is not null) return error;
+        if (content?.Fields is null) return ValidationErrorResponse("Knowledge fields are required.");
+        try
+        {
+            KnowledgeContentParser.Parse(content.Fields.Content);
+            return Ok(ApiResponse<ContentYamlDto>.Ok(new(write(content))));
+        }
+        catch (Exception ex) when (ex is InvalidDataException or YamlException or JsonException)
+        {
+            return ValidationErrorResponse(ex.Message);
+        }
     }
 
     [HttpGet("tree")]

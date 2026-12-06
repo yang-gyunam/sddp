@@ -67,26 +67,34 @@ public sealed class UpsertArtifactCommandHandler : IRequestHandler<UpsertArtifac
             }
         }
 
+        var path = ArtifactReferenceAccess.PathForWrite(request.ArtifactPath, artifact);
+
         // Create/upsert mode: find by natural key (path + specId)
         if (artifact == null)
         {
             var existing = await (repo.FindAsync(
                 x => x.TenantId == request.TenantId
                     && x.ProjectId == request.ProjectId
-                    && x.ArtifactPath == request.ArtifactPath
+                    && x.ArtifactPath == path
                     && x.SpecId == request.SpecId
                     && x.IsActive,
                 cancellationToken)).ConfigureAwait(false);
             artifact = existing.FirstOrDefault();
         }
 
+        // The legacy edit branch retains the stored spec; only the create lookup uses the incoming spec.
+        await ArtifactReferenceAccess.ValidateChangesAsync(_unitOfWork, request.TenantId, request.ProjectId,
+            request.UserId, artifact, artifact?.SpecId ?? request.SpecId, path,
+            request.GlossaryTermId, request.SourceConversationId, request.SourceRequirementId,
+            request.OwnerUserId, cancellationToken).ConfigureAwait(false);
+
         if (artifact != null)
         {
             artifact.UpdateHash(request.ContentHash, request.GeneratorVersion, request.TemplateVersion);
             artifact.SetUpdatedBy(request.UserId);
-            if (request.ArtifactPath != artifact.ArtifactPath)
+            if (path != artifact.ArtifactPath)
             {
-                artifact.UpdatePath(request.ArtifactPath);
+                artifact.UpdatePath(path);
             }
             var parsedType = Enum.Parse<ArtifactType>(request.ArtifactType, ignoreCase: true);
             if (parsedType != artifact.ArtifactType)
@@ -122,7 +130,7 @@ public sealed class UpsertArtifactCommandHandler : IRequestHandler<UpsertArtifac
                 request.TenantId,
                 request.ProjectId,
                 request.SpecId,
-                request.ArtifactPath,
+                path,
                 parsedType,
                 request.ContentHash,
                 request.GeneratorVersion,
@@ -155,7 +163,7 @@ public sealed class UpsertArtifactCommandHandler : IRequestHandler<UpsertArtifac
             Action: "upsert",
             ResourceType: "artifact",
             ResourceId: artifact.Id,
-            Payload: new { request.ArtifactPath, request.ArtifactType },
+            Payload: new { artifact.ArtifactPath, request.ArtifactType },
             TenantId: request.TenantId,
             ProjectId: request.ProjectId);
 

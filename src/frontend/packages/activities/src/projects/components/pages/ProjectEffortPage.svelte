@@ -1,5 +1,6 @@
 <!-- Activity: Projects > Nav: Effort (project-{id}-effort) | Screen ID: PRJ-EFF-001 -->
 <script lang="ts">
+  import DocMoreMenu from '../../../shared/doc/DocMoreMenu.svelte';
   import ProjectListLayout from '../../../shared/components/sections/ProjectListLayout.svelte';
   import { useDetailRoute } from '../../routing/useDetailRoute.svelte';
   import { untrack } from 'svelte';
@@ -535,6 +536,12 @@
                   </span>
                 </DetailTitle>
                 {#snippet actions()}
+                  <DocMoreMenu
+                    {projectId}
+                    kind="effort"
+                    id={selectedMember.userId}
+                    query={{ start: dateRange.start, end: dateRange.end }}
+                  />
                   <IconButton
                     icon="x"
                     variant="ghost"

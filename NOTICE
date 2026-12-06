@@ -7,6 +7,20 @@ This product includes software developed by third parties.
 Third-Party Software Notices
 =========================================================================
 
+0.10.0 distribution notes
+
+The Doc fonts listed below are distributed under the SIL Open Font License
+1.1. Recipients may use, embed, copy and redistribute them under that
+license, including with commercial software. Preserve their copyright
+notices and license when redistributing them. The fonts may not be sold
+on their own. Modified versions must respect the Reserved Font Names.
+Documents created with these fonts do not inherit the font license.
+
+SDDP distributes DOMPurify 3.5.0 under the Apache-2.0 option of its dual
+license. Both upstream license texts are included in the web distribution.
+For Redis and optional Gitea installations, see the Alpine package notices
+and BusyBox source references under External Infrastructure below.
+
 -- Backend Dependencies --
 
 Quartz.NET 3.14.0 (Quartz, Quartz.Extensions.DependencyInjection,
@@ -85,14 +99,14 @@ Monaco Editor (monaco-editor 0.56.0)
   Frontend distributions preserve these files under:
     licenses/monaco-editor/0.56.0/
 
-DOMPurify (dompurify 3.4.17)
+DOMPurify (dompurify 3.5.0)
   License: Apache-2.0 OR MPL-2.0
   Copyright: (c) Cure53 and other contributors
   License texts are included at:
-    src/frontend/packages/web/public/licenses/dompurify/3.4.17/LICENSE.txt
-    src/frontend/packages/web/public/licenses/dompurify/3.4.17/LICENSE-MPL.txt
+    src/frontend/packages/web/public/licenses/dompurify/3.5.0/LICENSE.txt
+    src/frontend/packages/web/public/licenses/dompurify/3.5.0/LICENSE-MPL.txt
   Frontend distributions preserve these files under:
-    licenses/dompurify/3.4.17/
+    licenses/dompurify/3.5.0/
 
 Svelte Toolbelt (svelte-toolbelt 0.10.6)
   License: MIT
@@ -102,6 +116,33 @@ Svelte Toolbelt (svelte-toolbelt 0.10.6)
     src/frontend/packages/web/public/licenses/svelte-toolbelt/0.10.6/LICENSE.txt
   Frontend distributions preserve this file under:
     licenses/svelte-toolbelt/0.10.6/
+
+Pretendard (Pretendard 1.3.9, variable WOFF2)
+  License: SIL Open Font License 1.1 (fonts are not covered by this project's Apache-2.0 license)
+  Copyright (c) 2021, Kil Hyung-jin, with Reserved Font Name Pretendard.
+  Font and license text are included at:
+    src/frontend/packages/web/public/fonts/pretendard/1.3.9/PretendardVariable.woff2
+    src/frontend/packages/web/public/licenses/fonts/pretendard/1.3.9/LICENSE
+  Frontend distributions preserve these files under:
+    fonts/pretendard/1.3.9/ and licenses/fonts/pretendard/1.3.9/
+
+D2Coding (D2 Coding VER1.4.0, Regular and Bold TTF)
+  License: SIL Open Font License 1.1 (fonts are not covered by this project's Apache-2.0 license)
+  Copyright (c) 2015, NAVER Corporation, with Reserved Font Names D2Coding and D2Coding-Bold.
+  Fonts and license text are included at:
+    src/frontend/packages/web/public/fonts/d2coding/1.4.0/
+    src/frontend/packages/web/public/licenses/fonts/d2coding/1.4.0/OFL.txt
+  Frontend distributions preserve these files under:
+    fonts/d2coding/1.4.0/ and licenses/fonts/d2coding/1.4.0/
+
+Intel One Mono (Intel One Mono V1.5.0, Regular and Bold WOFF2)
+  License: SIL Open Font License 1.1 (fonts are not covered by this project's Apache-2.0 license)
+  Copyright 2023-2026 The Intel One Mono Project Authors, with Reserved Font Name 'Intel'.
+  Fonts and license text are included at:
+    src/frontend/packages/web/public/fonts/intel-one-mono/1.5.0/
+    src/frontend/packages/web/public/licenses/fonts/intel-one-mono/1.5.0/OFL.txt
+  Frontend distributions preserve these files under:
+    fonts/intel-one-mono/1.5.0/ and licenses/fonts/intel-one-mono/1.5.0/
 
 Svelte
   License: MIT
@@ -159,8 +200,10 @@ libmaxminddb 1.13.3 (Alpine libmaxminddb-libs 1.13.3-r0)
 Alpine security update packages
   libxml2 2.13.9-r5 (MIT): web, TLS and local Gitea images, /usr/share/licenses/libxml2/LICENSE.txt
   zlib 1.4-r0 (Zlib): web, TLS and local Redis images, /usr/share/licenses/zlib/LICENSE.txt
-  OpenSSL 3.5.9-r2 (Apache-2.0): local Redis image, /usr/share/licenses/openssl/LICENSE.txt
-  OpenSSL 3.5.9-r1 (Apache-2.0): local Gitea image, /usr/share/licenses/openssl/LICENSE.txt
+  OpenSSL 3.5.10-r0 (Apache-2.0): local Redis and Gitea images, /usr/share/licenses/openssl/LICENSE.txt
+  BusyBox 1.37.0-r21 (GPL-2.0-only): local Redis image, /usr/share/licenses/busybox/LICENSE.txt
+  BusyBox source: https://busybox.net/downloads/busybox-1.37.0.tar.bz2
+  Alpine build files: https://gitlab.alpinelinux.org/alpine/aports/-/tree/25f5fb6a37f4d6e90ed7605f669d419effd6eff2/main/busybox
 
 Redis Community Edition (redis:7.4.12-alpine)
   License: RSALv2 OR SSPLv1

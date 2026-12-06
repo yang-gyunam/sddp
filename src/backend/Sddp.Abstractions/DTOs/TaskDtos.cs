@@ -1,6 +1,10 @@
 using Sddp.Abstractions.Enums;
+using Sddp.Abstractions.Models.Tasks;
 
 namespace Sddp.Abstractions.DTOs;
+
+/// <summary>Decoded Task content, the input schema version, and non-blocking diagnostics.</summary>
+public sealed record TaskContentDto(TaskContent Content, int InputSchemaVersion, IReadOnlyList<string> Diagnostics);
 
 public record CreateTaskItemDto(
     string Title,
@@ -10,7 +14,8 @@ public record CreateTaskItemDto(
     decimal EstimatedHours = 0,
     DateOnly? DueDate = null,
     string? CategoryId = null,
-    TaskItemStatus? Status = null);
+    TaskItemStatus? Status = null,
+    IReadOnlyList<string>? AcceptanceCriteria = null);
 
 public record UpdateTaskItemDto(
     string? Title = null,
@@ -19,7 +24,10 @@ public record UpdateTaskItemDto(
     string? AssigneeId = null,
     decimal? EstimatedHours = null,
     DateOnly? DueDate = null,
-    string? CategoryId = null);
+    string? CategoryId = null,
+    IReadOnlyList<string>? AcceptanceCriteria = null,
+    DateTimeOffset? ExpectedUpdatedAt = null,
+    bool ClearDueDate = false);
 
 public record UpdateTaskStatusDto(
     TaskItemStatus NewStatus);

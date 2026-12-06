@@ -14,6 +14,18 @@ The public repository includes:
 - the OnBrick showcase scenario
 - the read-only Git File Viewer with current SDDP relationship links
 
+## Free 0.10.0 licenses
+
+SDDP Free source code is licensed under [Apache-2.0](../LICENSE). The Doc fonts
+Pretendard, D2 Coding and Intel One Mono are distributed under the SIL Open Font
+License 1.1. You may embed them in PDFs and distribute those documents. When
+redistributing the font files, include their copyright notices and OFL texts.
+The web distribution serves these texts under `/licenses/fonts/`.
+
+The distribution notice identifies the DOMPurify license selection and the
+OpenSSL and BusyBox packages in the local image recipes. It includes the
+BusyBox source and Alpine build references. [Third-party notices](../NOTICE)
+
 ## Requirements
 
 - Git, Docker with Docker Compose v2, Make and a POSIX-compatible shell

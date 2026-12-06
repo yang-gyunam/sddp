@@ -157,9 +157,54 @@ export interface UpdateRequirementRequest {
   title: string;
   description: string;
   priority?: RequirementPriority;
+  /** Omitted keeps the parent; "" clears it. */
   parentId?: string;
+  /** Omitted keeps the owner; "" clears it. */
   ownerUserId?: string;
   conversationId?: string;
+  /** Optional optimistic check: the server answers 409 unless this is the current version. */
+  expectedVersion?: string;
+  expectedUpdatedAt?: string;
+}
+
+// ============================================
+// Content model (Form / YAML / Markdown round trip)
+// ============================================
+
+/** Server-owned identity of an exported requirement. Only `code` exists for a new one. */
+export interface RequirementContentSource {
+  code: string;
+  requirementId?: string | null;
+  version?: string | null;
+  status?: RequirementStatus | null;
+  level?: RequirementLevel | null;
+}
+
+/** Form fields. Strings are exact; references are ids or "" (no reference). */
+export interface RequirementContentFields {
+  title: string;
+  description: string;
+  priority: RequirementPriority;
+  ownerUserId: string;
+  conversationId: string;
+  parentId: string;
+}
+
+export interface RequirementContentModel {
+  schemaVersion: number;
+  kind: 'sddp.requirement';
+  source: RequirementContentSource;
+  fields: RequirementContentFields;
+}
+
+export const REQUIREMENT_CONTENT_SCHEMA_VERSION = 1;
+
+/** Result of POST /requirements/{yaml,markdown}/decode. */
+export interface RequirementContentDecodeResult {
+  content: RequirementContentModel;
+  inputSchemaVersion: number;
+  /** Non-blocking notes, e.g. ignored edits outside Markdown sections. */
+  diagnostics?: string[];
 }
 
 export interface TransitionStatusRequest {
@@ -168,6 +213,7 @@ export interface TransitionStatusRequest {
 
 export interface LinkConversationRequest {
   conversationId: string;
+  expectedUpdatedAt?: string;
 }
 
 // ============================================

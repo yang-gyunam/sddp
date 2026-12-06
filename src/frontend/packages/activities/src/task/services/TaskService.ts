@@ -4,6 +4,12 @@
  */
 
 import { fetchWithAuth } from '../../shared/api';
+import type {
+  ContentBody,
+  ContentDecodeResult,
+  ContentFormat,
+} from '../../shared/content/content-import';
+import type { TaskContent } from '../types/task-content';
 import type { UserRef } from '../../shared/types';
 import type {
   Task,
@@ -34,6 +40,7 @@ export interface TaskItemDto {
   linkedItemCount: number;
   sortOrder: number;
   categoryId: string | null;
+  dueDate?: string | null;
   createdAt: string;
   updatedAt: string;
   completedAt: string | null;
@@ -100,6 +107,8 @@ export interface CreateTaskRequest {
   assigneeId?: string;
   estimatedHours?: number;
   categoryId?: string;
+  dueDate?: string;
+  acceptanceCriteria?: string[];
 }
 
 export interface CreateTimeLogRequest {
@@ -167,6 +176,24 @@ export async function getTaskById(tenantId: string, taskId: string): Promise<Tas
   return fetchWithAuth<TaskItemDetailDto>(`/tasks/${taskId}`, {
     tenantId,
   });
+}
+
+export function decodeTaskContent(
+  tenantId: string,
+  projectId: string,
+  format: ContentFormat,
+  body: ContentBody
+): Promise<ContentDecodeResult<TaskContent>> {
+  return fetchWithAuth(`/tasks/${format}/decode`, { method: 'POST', tenantId, projectId, body });
+}
+
+export function encodeTaskContent(
+  tenantId: string,
+  projectId: string,
+  format: ContentFormat,
+  body: TaskContent
+): Promise<{ text: string }> {
+  return fetchWithAuth(`/tasks/${format}/encode`, { method: 'POST', tenantId, projectId, body });
 }
 
 /**
@@ -348,6 +375,7 @@ export function mapToTask(dto: TaskItemDetailDto, projectName: string = ''): Tas
     projectId: dto.projectId ?? undefined,
     projectName,
     categoryId: dto.categoryId ?? undefined,
+    dueDate: dto.dueDate ?? undefined,
     title: dto.title,
     description: dto.description,
     status: dto.status,
@@ -393,6 +421,10 @@ export interface UpdateTaskRequest {
   assigneeId?: string | null;
   estimatedHours?: number;
   categoryId?: string | null;
+  acceptanceCriteria?: string[];
+  dueDate?: string;
+  clearDueDate?: boolean;
+  expectedUpdatedAt?: string;
 }
 
 /**

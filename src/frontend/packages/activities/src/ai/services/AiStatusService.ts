@@ -11,6 +11,7 @@ export interface AiFeatureStatus {
 }
 export interface AiStatus {
   detailChatDefaultDepth?: number | null;
+  detailChatThinkingLevels?: readonly { label: string; depth: number }[] | null;
   distribution?: {
     contractVersion: 1;
     edition: 'free' | 'ai';

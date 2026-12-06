@@ -1,5 +1,6 @@
 <!-- Section: EntityFullDetailTab — Projects > Traceability -->
 <script lang="ts">
+  import DocMoreMenu from '../../doc/DocMoreMenu.svelte';
   import { createDetailChat } from '../../../ai/stores/detail-chat.svelte';
   import DetailChatPanel from '../../../ai/components/sections/DetailChatPanel.svelte';
   import DetailChatToggle from '../../../ai/components/idioms/DetailChatToggle.svelte';
@@ -256,7 +257,13 @@
       entityType === 'GlossaryTerm' ||
       entityType === 'Artifact' ||
       entityType === 'Conversation')
-      ? { projectId, entityType, entityId }
+      ? {
+          projectId,
+          entityType,
+          entityId,
+          canProposeSpec:
+            entityType === 'Spec' && specData?.status === 'Draft' && !specData.validTo,
+        }
       : undefined
   );
 </script>
@@ -303,6 +310,14 @@
             title="Refresh diagram"
             onclick={refreshDiagram}
           />{/if}
+        {#if entityType === 'Diagram' && diagramData && projectId}
+          <DocMoreMenu
+            {projectId}
+            kind="diagrams"
+            id={diagramData.id}
+            version={diagramData.revision}
+          />
+        {/if}
         {#if detailChat.visible}
           <DetailChatToggle open={detailChat.open} onclick={detailChat.toggle} />
         {/if}

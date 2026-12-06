@@ -18,6 +18,9 @@ import type {
   SignOffSummary,
   FieldAuthor,
   AuditLogEntry,
+  SpecContentModel,
+  SpecContentDecodeResult,
+  SpecDocModel,
 } from '../types';
 
 // ============================================
@@ -108,6 +111,85 @@ export async function createSpec(
   return fetchWithAuth<SpecDetail>('/specs', {
     method: 'POST',
     body: request,
+    tenantId,
+    projectId,
+  });
+}
+
+/**
+ * Validate spec content YAML (edited text or original file bytes) without saving.
+ */
+export async function decodeSpecYaml(
+  tenantId: string,
+  projectId: string,
+  body: { text: string } | { contentBase64: string }
+): Promise<SpecContentDecodeResult> {
+  return fetchWithAuth<SpecContentDecodeResult>('/specs/yaml/decode', {
+    method: 'POST',
+    body,
+    tenantId,
+    projectId,
+  });
+}
+
+/**
+ * Validate spec Markdown exported by SDDP (text or original file bytes) without saving.
+ * Diagnostics report ignored edits outside the marked sections.
+ */
+export async function decodeSpecMarkdown(
+  tenantId: string,
+  projectId: string,
+  body: { text: string } | { contentBase64: string }
+): Promise<SpecContentDecodeResult> {
+  return fetchWithAuth<SpecContentDecodeResult>('/specs/markdown/decode', {
+    method: 'POST',
+    body,
+    tenantId,
+    projectId,
+  });
+}
+
+/**
+ * Encode spec content with the canonical YAML codec without saving.
+ */
+export async function encodeSpecYaml(
+  tenantId: string,
+  projectId: string,
+  content: SpecContentModel
+): Promise<{ text: string }> {
+  return fetchWithAuth<{ text: string }>('/specs/yaml/encode', {
+    method: 'POST',
+    body: content,
+    tenantId,
+    projectId,
+  });
+}
+
+/**
+ * Encode spec content as SDDP Markdown (marked sections) without saving.
+ */
+export async function encodeSpecMarkdown(
+  tenantId: string,
+  projectId: string,
+  content: SpecContentModel
+): Promise<{ text: string }> {
+  return fetchWithAuth<{ text: string }>('/specs/markdown/encode', {
+    method: 'POST',
+    body: content,
+    tenantId,
+    projectId,
+  });
+}
+
+/**
+ * Doc page model: the spec, sanitized HTML for its Markdown fields and its sign-offs.
+ */
+export async function getSpecDocModel(
+  tenantId: string,
+  projectId: string,
+  specId: string
+): Promise<SpecDocModel> {
+  return fetchWithAuth<SpecDocModel>(`/specs/${encodeURIComponent(specId)}/doc`, {
     tenantId,
     projectId,
   });

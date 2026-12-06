@@ -109,7 +109,7 @@
     }
 
     // Sort
-    const priorityOrder: Record<TaskPriority, number> = { High: 0, Medium: 1, Low: 2 };
+    const priorityOrder: Record<TaskPriority, number> = { Urgent: 0, High: 1, Medium: 2, Low: 3 };
     if (filter.sortBy === 'priority') {
       result = [...result].sort(
         (a, b) => (priorityOrder[a.priority] ?? 1) - (priorityOrder[b.priority] ?? 1)

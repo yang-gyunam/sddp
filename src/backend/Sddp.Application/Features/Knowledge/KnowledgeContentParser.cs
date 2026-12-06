@@ -107,6 +107,10 @@ public static class KnowledgeContentParser
         {
             return [];
         }
+        if (tags.Any(tag => tag is null))
+        {
+            throw new ValidationException("tags", "Every tag must be a string.");
+        }
 
         var normalized = tags
             .Select(tag => tag.Trim())

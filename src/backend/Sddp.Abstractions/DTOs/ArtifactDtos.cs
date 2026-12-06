@@ -1,4 +1,21 @@
+using Sddp.Abstractions.Models.Artifacts;
+
 namespace Sddp.Abstractions.DTOs;
+
+/// <summary>Decoded tracking metadata, its input schema version, and non-blocking diagnostics.</summary>
+public sealed record DecodedArtifactContentDto(ArtifactContent Content, int InputSchemaVersion, IReadOnlyList<string> Diagnostics);
+
+/// <summary>Tracking metadata and the timestamp at which the editor read it.</summary>
+public sealed record UpdateArtifactMetadataRequest(
+    Guid SpecId,
+    string ArtifactPath,
+    string ArtifactType,
+    string EntityName,
+    DateTimeOffset? ExpectedUpdatedAt,
+    Guid? GlossaryTermId = null,
+    Guid? SourceConversationId = null,
+    Guid? SourceRequirementId = null,
+    Guid? OwnerUserId = null);
 
 public record ArtifactTrackingDto(
     string Id,

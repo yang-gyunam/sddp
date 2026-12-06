@@ -34,7 +34,7 @@ services:
       - sddp-network
 
   sddp-redis:
-    image: sddp-redis:7.4.12-alpine-sddp.1  # Pin updated: 2026-11-30
+    image: sddp-redis:7.4.12-alpine-sddp.2  # Pin updated: 2026-12-05
     pull_policy: build
     build:
       context: ./docker/redis
@@ -149,7 +149,7 @@ services:
       - sddp-network
 
   sddp-gitea:
-    image: sddp-gitea:28.4.0-alpine-sddp.2  # Pin updated: 2026-12-01
+    image: sddp-gitea:28.4.0-alpine-sddp.3  # Pin updated: 2026-12-05
     pull_policy: build
     build:
       context: ./docker/gitea

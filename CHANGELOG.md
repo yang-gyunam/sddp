@@ -2,6 +2,32 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v0.10.0] - 2026-12-06
+
+### Security and compatibility
+
+- Check project membership and target visibility when saving new references on specifications, requirements, glossary terms, tasks, and artifacts. Linking a requirement to a specification also checks that the requirement is the current active revision.
+- A missing conversation at `POST /api/requirements/{id}/link-conversation` or a missing requirement at `POST /api/specs/{id}/link-requirement` returns HTTP 400 with `VALIDATION_ERROR`. Clients that branch on `errorCode` should update their previous `LINK_ERROR` handling.
+- Project details and the primary flow support existing artifacts without a template version. Forms, the artifact API, and YAML and Markdown imports now accept `Controller` and `Middleware` and preserve those names on export.
+- Disable custom HTML attributes in Markdown rendered by Doc and update the web application's DOMPurify dependency to 3.5.0. [DOMPurify release notes](https://github.com/cure53/DOMPurify/releases/tag/3.5.0)
+- Update the Redis and Gitea images to Alpine OpenSSL `3.5.10-r0` and the Redis image to BusyBox `1.37.0-r21`. [Alpine security database](https://secdb.alpinelinux.org/v3.22/main.json) · [OpenSSL release notes](https://www.openssl-library.org/news/openssl-3.5-notes/)
+- The API no longer attempts GSSAPI (Kerberos) encryption first when it opens a PostgreSQL connection. When reverse DNS lookup of the database address was slow, that attempt could block server threads for several seconds and delay all requests. If your PostgreSQL server uses GSSAPI encryption, set `GSS Encryption Mode=Prefer` or `Require` in `ConnectionStrings__DefaultConnection`, or set `PGGSSENCMODE`, before upgrading. [Npgsql security settings](https://www.npgsql.org/doc/security.html)
+
+### YAML and Markdown
+
+- Export specifications, requirements, glossary terms, tasks, tracked artifacts, and Knowledge pages as versioned YAML or Markdown. Conversion preserves supported structured fields, significant text, and versioned references.
+- Fill create and edit forms from YAML. A new Knowledge page can include its title, slug, tags, and body in the initial save.
+- Open **Import** from the detail menu to preview changes. Validation reports unsupported schema versions and invalid fields before saving.
+- Refresh the preview if the underlying record changes. If an import updates a specification or requirement you are editing, the editor preserves your draft and blocks a stale save.
+- Trim leading and trailing whitespace from new or changed artifact paths before validating and saving them relative to the project's artifact root.
+
+### A4 documents
+
+- Open **Doc** from the detail menu for specifications, requirements, glossary terms, tasks, artifacts, Knowledge pages, diagrams, files, and Effort reports.
+- Use the table of contents and page numbers to navigate. Reopening the same document returns to its tab. A different requested version or Effort period opens a separate tab.
+- Print the A4 layout and page breaks shown on screen. Print styles apply only to the active Doc view.
+- The web image bundles Pretendard, D2 Coding, and Intel One Mono with their font notices and licenses. [Third-party notices](NOTICE)
+
 ## [v0.9.0] - 2026-12-03
 
 ### Security

@@ -14,13 +14,17 @@
   import { GlossarySearch, GlossaryForm } from '../idioms';
   import GlossaryList from './GlossaryList.svelte';
   import GlossaryDetail from './GlossaryDetail.svelte';
+  import { GLOSSARY_UPDATED_EVENT, type GlossaryUpdatedDetail } from '../../utils/glossary-import';
   import { Button, Icon, IconButton, Spinner } from '@sddp/ui';
-  import { getTabState, setTabState } from '@sddp/shell';
+  import { getTabState, setTabState, toast } from '@sddp/shell';
+  import { getAuthState } from '@sddp/shell/auth';
+  import { SvelteMap } from 'svelte/reactivity';
 
   type ViewMode = 'list' | 'detail' | 'create' | 'edit';
 
   interface Props {
     terms: GlossaryTerm[];
+    projectId?: string;
     currentTerm?: GlossaryTermDetail | null;
     suggestions?: GlossaryTermSuggestion[];
     usage?: GlossaryTermUsage | null;
@@ -51,6 +55,7 @@
 
   let {
     terms,
+    projectId,
     currentTerm = null,
     suggestions = [],
     usage = null,
@@ -81,6 +86,37 @@
 
   let viewMode = $state<ViewMode>('list');
   let selectedTermId = $state<string | null>(null);
+  const updatedTerms = new SvelteMap<string, GlossaryTermDetail>();
+  const tenantId = $derived(getAuthState().user?.tenantId ?? currentTerm?.tenantId ?? '');
+  const scopeProjectId = $derived(projectId ?? currentTerm?.projectId ?? terms[0]?.projectId ?? '');
+  const importedTerm = $derived(currentTerm ? updatedTerms.get(currentTerm.id) : undefined);
+  const displayedTerm = $derived(importedTerm ?? currentTerm);
+  const displayedTerms = $derived(terms.map((term) => updatedTerms.get(term.id) ?? term));
+
+  $effect(() => {
+    function onGlossaryUpdated(event: Event): void {
+      const {
+        projectId: updatedProjectId,
+        previousId,
+        term,
+      } = (event as CustomEvent<GlossaryUpdatedDetail>).detail;
+      if (updatedProjectId !== scopeProjectId || term.tenantId !== tenantId) return;
+      const updatedSelection = displayedTerm?.id === previousId;
+      for (const [id, saved] of updatedTerms) {
+        if (saved.id === previousId) updatedTerms.set(id, term);
+      }
+      updatedTerms.set(previousId, term);
+      if (!updatedSelection) return;
+      if (viewMode === 'edit') {
+        toast.error('A new version was imported. Return to the list to open the latest version.');
+      } else {
+        selectedTermId = term.id;
+        onSelectTerm?.(term);
+      }
+    }
+    window.addEventListener(GLOSSARY_UPDATED_EVENT, onGlossaryUpdated);
+    return () => window.removeEventListener(GLOSSARY_UPDATED_EVENT, onGlossaryUpdated);
+  });
 
   // Tab state persistence
   interface GlossaryPanelTabState {
@@ -140,20 +176,20 @@
   function handleFormSubmit(data: CreateGlossaryTermRequest | UpdateGlossaryTermRequest) {
     if (viewMode === 'create') {
       onCreate?.(data as CreateGlossaryTermRequest);
-    } else if (viewMode === 'edit') {
+    } else if (viewMode === 'edit' && !importedTerm) {
       onUpdate?.(data as UpdateGlossaryTermRequest);
     }
   }
 
   function handleApprove() {
-    if (currentTerm) {
-      onApprove?.(currentTerm as GlossaryTerm);
+    if (displayedTerm) {
+      onApprove?.(displayedTerm);
     }
   }
 
   function handleDeprecate() {
-    if (currentTerm) {
-      onDeprecate?.(currentTerm as GlossaryTerm);
+    if (displayedTerm) {
+      onDeprecate?.(displayedTerm);
     }
   }
 
@@ -178,8 +214,8 @@
           New Term
         {:else if viewMode === 'edit'}
           Edit Term
-        {:else if viewMode === 'detail' && currentTerm}
-          {currentTerm.term}
+        {:else if viewMode === 'detail' && displayedTerm}
+          {displayedTerm.term}
         {:else}
           Glossary
         {/if}
@@ -222,7 +258,7 @@
             </div>
           {:else}
             <GlossaryList
-              {terms}
+              terms={displayedTerms}
               {selectedTermId}
               onSelect={handleSelectTerm}
               onApprove={(term) => onApprove?.(term)}
@@ -247,12 +283,12 @@
           {/if}
         </div>
       </div>
-    {:else if viewMode === 'detail' && currentTerm}
+    {:else if viewMode === 'detail' && displayedTerm}
       <GlossaryDetail
-        term={currentTerm}
+        term={displayedTerm}
         {usage}
         {loadingUsage}
-        onEdit={handleEditClick}
+        onEdit={importedTerm ? undefined : handleEditClick}
         onApprove={handleApprove}
         onDeprecate={handleDeprecate}
         class="h-full"
@@ -260,6 +296,8 @@
     {:else if viewMode === 'create'}
       <div class="p-4 overflow-y-auto h-full">
         <GlossaryForm
+          {tenantId}
+          projectId={scopeProjectId}
           {conflictResult}
           loading={loadingForm}
           onSubmit={handleFormSubmit}
@@ -269,9 +307,11 @@
     {:else if viewMode === 'edit' && currentTerm}
       <div class="p-4 overflow-y-auto h-full">
         <GlossaryForm
+          {tenantId}
+          projectId={scopeProjectId}
           term={currentTerm}
           {conflictResult}
-          loading={loadingForm}
+          loading={loadingForm || !!importedTerm}
           onSubmit={handleFormSubmit}
         />
       </div>

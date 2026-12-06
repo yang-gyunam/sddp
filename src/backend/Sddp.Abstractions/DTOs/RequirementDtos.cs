@@ -10,12 +10,18 @@ public record CreateRequirementDto(
     string? ParentId = null,
     string? OwnerUserId = null);
 
+/// <param name="ExpectedVersion">
+/// Optional optimistic check: when sent, the update is refused with 409 unless it is the current
+/// version. Omitted keeps the earlier behaviour (imports send it; the form does not).
+/// </param>
 public record UpdateRequirementDto(
     string Title,
     string Description,
     RequirementPriority? Priority = null,
     string? OwnerUserId = null,
-    string? ParentId = null);
+    string? ParentId = null,
+    string? ExpectedVersion = null,
+    DateTimeOffset? ExpectedUpdatedAt = null);
 
 public record RequirementDto(
     string Id,
@@ -105,7 +111,8 @@ public record TransitionStatusDto(
     RequirementStatus NewStatus);
 
 public record LinkConversationDto(
-    string ConversationId);
+    string ConversationId,
+    DateTimeOffset? ExpectedUpdatedAt = null);
 
 public record LinkedRequirementDto(
     string Id,

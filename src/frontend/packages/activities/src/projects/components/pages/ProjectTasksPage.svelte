@@ -1,5 +1,8 @@
 <!-- Activity: Projects > Nav: Tasks (project-{id}-tasks) | Screen ID: PRJ-TASK-001 -->
 <script lang="ts">
+  import { taskFormWriteFields } from '../../../task/utils/task-yaml-form';
+  import { TASK_UPDATED_EVENT } from '../../../task/utils/task-import';
+  import type { TaskItemDetailDto } from '../../../task/services/TaskService';
   import { useDetailRoute } from '../../routing/useDetailRoute.svelte';
   import { untrack } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
@@ -365,6 +368,22 @@
     }
   }
 
+  $effect(() => {
+    function onTaskUpdated(event: Event) {
+      const saved = (event as CustomEvent<TaskItemDetailDto>).detail;
+      if (saved.projectId !== projectId || saved.tenantId !== getAuthState().user?.tenantId) return;
+      if (saved.id === selectedTaskId && panelMode === 'edit') {
+        toast.info('This task changed in another tab. Reopen the edit form before saving.');
+        return;
+      }
+      if (panelMode !== 'view') return;
+      if (saved.id === selectedTaskId) currentTask = mapToTask(saved, project?.name || projectName);
+      void fetchTasks();
+    }
+    window.addEventListener(TASK_UPDATED_EVENT, onTaskUpdated);
+    return () => window.removeEventListener(TASK_UPDATED_EVENT, onTaskUpdated);
+  });
+
   async function handleSaveTask(data: TaskFormData) {
     try {
       if (panelMode === 'create') {
@@ -375,6 +394,7 @@
           priority: data.priority,
           assigneeId: data.assigneeId || undefined,
           estimatedHours: data.estimatedHours,
+          ...taskFormWriteFields(data),
         });
       } else if (panelMode === 'edit' && currentTask) {
         const request: UpdateTaskRequest = {
@@ -383,6 +403,7 @@
           priority: data.priority,
           assigneeId: data.assigneeId || null,
           estimatedHours: data.estimatedHours || undefined,
+          ...taskFormWriteFields(data),
         };
         await updateTask(undefined as unknown as string, currentTask.id, request);
         // Reload task detail to reflect changes
@@ -392,6 +413,7 @@
       await fetchTasks();
     } catch (err) {
       console.error('Failed to save task:', err);
+      toast.error(err instanceof Error ? err.message : 'Failed to save task.');
     }
   }
 

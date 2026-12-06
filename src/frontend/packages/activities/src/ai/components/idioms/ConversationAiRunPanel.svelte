@@ -9,10 +9,16 @@
 
 <EditionSlot load={editionSlot('ConversationAiRunPanel')} props={{ run }}>
   {#snippet fallback()}
-    <div class="shrink-0 px-4 py-2 text-xs text-[var(--color-text-muted)]" role="status" aria-live="polite">
+    <div
+      class="shrink-0 px-4 py-2 text-xs text-[var(--color-text-muted)]"
+      role="status"
+      aria-live="polite"
+    >
       <span>AI: {run.view.message}</span>
       {#if run.view.unavailable}
-        <Button variant="ghost" size="sm" onclick={run.refreshAvailability}>Refresh AI availability</Button>
+        <Button variant="ghost" size="sm" onclick={run.refreshAvailability}
+          >Refresh AI availability</Button
+        >
       {/if}
     </div>
   {/snippet}

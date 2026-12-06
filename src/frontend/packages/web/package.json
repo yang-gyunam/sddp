@@ -1,7 +1,7 @@
 {
   "name": "@sddp/web",
   "private": true,
-  "version": "0.9.0",
+  "version": "0.10.0",
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
@@ -48,6 +48,7 @@
     "eslint-plugin-svelte": "^3.14.0",
     "globals": "^17.0.0",
     "msw": "^2.12.10",
+    "pdfjs-dist": "6.5.438",
     "postcss": "^8.5.19",
     "prettier": "^3.8.0",
     "prettier-plugin-svelte": "^3.4.1",

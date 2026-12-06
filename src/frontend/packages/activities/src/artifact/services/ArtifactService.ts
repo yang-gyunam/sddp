@@ -4,7 +4,13 @@
  */
 
 import { fetchWithAuth } from '../../shared/api';
+import type {
+  ContentBody,
+  ContentDecodeResult,
+  ContentFormat,
+} from '../../shared/content/content-import';
 import type { Artifact, ArtifactFileContent, ArtifactDescriptor, ArtifactSummary } from '../types';
+import type { ArtifactContent, ArtifactContentFields } from '../types/artifact-content';
 
 // ============================================
 // Types
@@ -33,6 +39,17 @@ export interface UpsertArtifactRequest {
   sourceRequirementId?: string;
   ownerUserId?: string;
   artifactId?: string;
+}
+
+export interface UpdateArtifactMetadataRequest extends Omit<
+  ArtifactContentFields,
+  'glossaryTermId' | 'sourceConversationId' | 'sourceRequirementId' | 'ownerUserId'
+> {
+  expectedUpdatedAt: string;
+  glossaryTermId: string | null;
+  sourceConversationId: string | null;
+  sourceRequirementId: string | null;
+  ownerUserId: string | null;
 }
 
 export interface VerifyArtifactRequest {
@@ -165,6 +182,48 @@ export async function getArtifactById(
   artifactId: string
 ): Promise<Artifact> {
   return fetchWithAuth<Artifact>(`/artifacts/${artifactId}`, { tenantId, projectId });
+}
+
+export function decodeArtifactContent(
+  tenantId: string,
+  projectId: string,
+  format: ContentFormat,
+  body: ContentBody
+): Promise<ContentDecodeResult<ArtifactContent>> {
+  return fetchWithAuth(`/artifacts/${format}/decode`, {
+    method: 'POST',
+    tenantId,
+    projectId,
+    body,
+  });
+}
+
+export function encodeArtifactContent(
+  tenantId: string,
+  projectId: string,
+  format: ContentFormat,
+  body: ArtifactContent
+): Promise<{ text: string }> {
+  return fetchWithAuth(`/artifacts/${format}/encode`, {
+    method: 'POST',
+    tenantId,
+    projectId,
+    body,
+  });
+}
+
+export function updateArtifactMetadata(
+  tenantId: string,
+  projectId: string,
+  id: string,
+  body: UpdateArtifactMetadataRequest
+): Promise<Artifact> {
+  return fetchWithAuth(`/artifacts/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    tenantId,
+    projectId,
+    body,
+  });
 }
 
 /**

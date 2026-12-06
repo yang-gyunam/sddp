@@ -1,5 +1,7 @@
 <!-- Section: GlossaryDetail — Projects > Glossary -->
 <script lang="ts">
+  import DocMenuItem from '../../../shared/doc/DocMenuItem.svelte';
+  import ImportMenuItem from '../../../shared/content/ImportMenuItem.svelte';
   import type { GlossaryTermDetail, GlossaryTermUsage } from '../../types';
   import { TERM_STATUS_STYLES } from '../../types';
   import { TermCategoryBadge, TermStatusBadge } from '../idioms';
@@ -210,20 +212,30 @@
         {#if onClose}
           <IconButton icon="x" variant="ghost" size="sm" title="Close" onclick={onClose} />
         {/if}
-        {#if canApprove || canDeprecate}
-          <Dropdown position="bottom-right">
-            {#snippet trigger({ toggle, open })}
-              <IconButton
-                onclick={toggle}
-                ariaHasPopup
-                ariaExpanded={open}
-                icon="more-vertical"
-                variant="ghost"
-                size="sm"
-                title="More actions"
-              />
-            {/snippet}
-            <div class="py-1 min-w-[160px]">
+        <Dropdown position="bottom-right">
+          {#snippet trigger({ toggle, open })}
+            <IconButton
+              onclick={toggle}
+              ariaHasPopup
+              ariaExpanded={open}
+              icon="more-vertical"
+              variant="ghost"
+              size="sm"
+              title="More actions"
+            />
+          {/snippet}
+          <div class="py-1 min-w-[160px]">
+            <DocMenuItem
+              projectId={term.projectId}
+              kind="glossary"
+              id={term.id}
+              version={term.version}
+            />
+            {#if canEdit && term.status === 'Draft' && !term.validTo}
+              <ImportMenuItem projectId={term.projectId} kind="glossary" id={term.id} />
+            {/if}
+            {#if canApprove || canDeprecate}
+              <div class="my-1 border-t border-[var(--color-border-secondary)]"></div>
               {#if canApprove}
                 <Button
                   variant="unstyled"
@@ -242,9 +254,9 @@
                   Deprecate
                 </Button>
               {/if}
-            </div>
-          </Dropdown>
-        {/if}
+            {/if}
+          </div>
+        </Dropdown>
       {/snippet}
     </DetailHeader>
   {/if}

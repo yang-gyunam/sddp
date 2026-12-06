@@ -16,6 +16,7 @@
     AccessDeniedPage,
     truncate,
     showProblemsPanel,
+    RouterService,
   } from '@sddp/shell';
   import {
     tabActions,
@@ -712,7 +713,8 @@
         (id) => projectState.projects.some((project) => project.id === id),
         openAccessDeniedTab
       )
-    ) return true;
+    )
+      return true;
 
     const reference = canonicalPath.match(/^\/project\/([^/]+)\/view\/([a-z]+)\/([^/]+)$/);
     if (reference) {
@@ -785,6 +787,82 @@
           additionalProps: query,
         });
       }
+      return true;
+    }
+
+    // A Doc tab shows any project item as A4 pages; ?version= names the requested revision.
+    const docMatch = canonicalPath.match(/^\/project\/([^/]+)\/doc\/([a-z]+)\/([^/]+)$/);
+    if (docMatch?.[1] && docMatch[2] && docMatch[3]) {
+      let pid: string;
+      let id: string;
+      try {
+        pid = decodeURIComponent(docMatch[1]);
+        id = decodeURIComponent(docMatch[3]);
+      } catch {
+        return false;
+      }
+      const kind = docMatch[2];
+      const docPath = RouterService.getCurrentTabPath(canonicalPath);
+      if (!projectState.projects.some((project) => project.id === pid)) {
+        openAccessDeniedTab(
+          'Access Denied',
+          'lock',
+          docPath,
+          `doc-denied-${pid}-${kind}-${id}`,
+          'You are not a member of this project.'
+        );
+        return true;
+      }
+      const args = new URLSearchParams(window.location.search);
+      tabActions.createTab({
+        title: 'Doc',
+        icon: 'file-text',
+        path: docPath,
+        component: activityComponents.EntityDocPage,
+        props: {
+          projectId: pid,
+          kind,
+          id,
+          requestedVersion: args.get('version') ?? '',
+          query: Object.fromEntries(args),
+        },
+        dirty: false,
+        closable: true,
+      });
+      return true;
+    }
+
+    // An import tab previews an exported YAML / Markdown file against a saved project item.
+    const importMatch = canonicalPath.match(/^\/project\/([^/]+)\/import\/([a-z]+)\/([^/]+)$/);
+    if (importMatch?.[1] && importMatch[2] && importMatch[3]) {
+      let pid: string;
+      let id: string;
+      try {
+        pid = decodeURIComponent(importMatch[1]);
+        id = decodeURIComponent(importMatch[3]);
+      } catch {
+        return false;
+      }
+      const kind = importMatch[2];
+      if (!projectState.projects.some((project) => project.id === pid)) {
+        openAccessDeniedTab(
+          'Access Denied',
+          'lock',
+          canonicalPath,
+          `import-denied-${pid}-${kind}-${id}`,
+          'You are not a member of this project.'
+        );
+        return true;
+      }
+      tabActions.createTab({
+        title: 'Import',
+        icon: 'upload',
+        path: canonicalPath,
+        component: activityComponents.EntityImportPage,
+        props: { projectId: pid, kind, id },
+        dirty: false,
+        closable: true,
+      });
       return true;
     }
 

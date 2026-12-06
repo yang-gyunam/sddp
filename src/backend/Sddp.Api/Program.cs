@@ -41,6 +41,8 @@ try
         : args);
     // Before DistributionInfo reads the feature flags: an edition may add its own settings file.
     ConfigureEditionConfiguration(builder);
+    // After every settings source: PostgreSQL connections skip the blocking GSSAPI probe unless configured.
+    DatabaseConnectionDefaults.Apply(builder.Configuration);
     var distribution = Sddp.Api.Configuration.DistributionInfo.Load(builder.Configuration);
     var availabilityIssue = HighAvailabilityConfiguration.Validate(builder.Configuration, distribution, out var highAvailability);
 

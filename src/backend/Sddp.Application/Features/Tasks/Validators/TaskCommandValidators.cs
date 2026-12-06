@@ -24,6 +24,7 @@ public sealed class CreateTaskCommandValidator : AbstractValidator<CreateTaskCom
         RuleFor(x => x.Dto.EstimatedHours)
             .GreaterThanOrEqualTo(0)
             .WithMessage("Estimated hours must be >= 0.");
+        RuleForEach(x => x.Dto.AcceptanceCriteria).NotNull();
     }
 
     private static bool NotEmptyId(GlobalUniqueId id) => !id.IsEmpty;
@@ -47,6 +48,9 @@ public sealed class UpdateTaskCommandValidator : AbstractValidator<UpdateTaskCom
         RuleFor(x => x.Dto.EstimatedHours)
             .Must(hours => hours is null || hours >= 0)
             .WithMessage("Estimated hours must be >= 0.");
+        RuleForEach(x => x.Dto.AcceptanceCriteria).NotNull();
+        RuleFor(x => x.Dto.ClearDueDate).Equal(false).When(x => x.Dto.DueDate.HasValue)
+            .WithMessage("Provide a due date or clear it, not both.");
     }
 
     private static bool NotEmptyId(GlobalUniqueId id) => !id.IsEmpty;

@@ -25,7 +25,7 @@ public readonly record struct SpecOwners
             : new SpecOwners(string.Join(',', entries));
     }
 
-    public static SpecOwners FromEntries(IEnumerable<string>? entries)
+    public static SpecOwners FromEntries(IEnumerable<string?>? entries)
     {
         if (entries is null)
         {
@@ -110,15 +110,15 @@ public readonly record struct SpecOwners
         return NormalizeEntries(csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
     }
 
-    private static List<string> NormalizeEntries(IEnumerable<string> entries)
+    private static List<string> NormalizeEntries(IEnumerable<string?> entries)
     {
         var normalized = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var entry in entries)
         {
-            var value = entry.Trim();
-            if (value.Length == 0)
+            var value = entry?.Trim();
+            if (string.IsNullOrEmpty(value))
             {
                 continue;
             }

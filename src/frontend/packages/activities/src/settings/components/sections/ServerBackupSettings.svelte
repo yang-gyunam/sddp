@@ -1,7 +1,11 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { Button, Table } from '@sddp/ui';
-  import { AccessDeniedError, ApiRequestError, fetchWithAuth } from '../../../shared/api/fetchWithAuth';
+  import {
+    AccessDeniedError,
+    ApiRequestError,
+    fetchWithAuth,
+  } from '../../../shared/api/fetchWithAuth';
 
   type Kind = 'backup' | 'verify';
   type Job = {
@@ -64,9 +68,10 @@
     if (saving) return;
     saving = true;
     message = '';
-    const request = retry?.kind === kind && retry.generationId === generationId
-      ? retry
-      : { id: crypto.randomUUID(), kind, generationId };
+    const request =
+      retry?.kind === kind && retry.generationId === generationId
+        ? retry
+        : { id: crypto.randomUUID(), kind, generationId };
     retry = request;
     try {
       const job = await fetchWithAuth<Job>(endpoint, {
@@ -81,9 +86,10 @@
     } catch (error) {
       if (lifetime.signal.aborted) return;
       if (error instanceof AccessDeniedError) jobs = null;
-      message = error instanceof ApiRequestError || error instanceof AccessDeniedError
-        ? error.message
-        : 'Could not confirm the request. Use the same action to retry.';
+      message =
+        error instanceof ApiRequestError || error instanceof AccessDeniedError
+          ? error.message
+          : 'Could not confirm the request. Use the same action to retry.';
     } finally {
       saving = false;
     }
@@ -103,7 +109,12 @@
         Refresh jobs
       </Button>
       {#if jobs}
-        <Button size="sm" variant="primary" onclick={() => queue('backup')} disabled={saving || loading}>
+        <Button
+          size="sm"
+          variant="primary"
+          onclick={() => queue('backup')}
+          disabled={saving || loading}
+        >
           Queue backup
         </Button>
       {/if}
@@ -140,13 +151,24 @@
                 <td>
                   {stateLabels[job.state]}
                   {#if job.failure}
-                    <span class="block text-xs">{failures[job.failure] ?? 'Review the host logs.'}</span>
+                    <span class="block text-xs"
+                      >{failures[job.failure] ?? 'Review the host logs.'}</span
+                    >
                   {/if}
                 </td>
-                <td><time datetime={job.requestedAt}>{new Date(job.requestedAt).toLocaleString()}</time></td>
+                <td
+                  ><time datetime={job.requestedAt}
+                    >{new Date(job.requestedAt).toLocaleString()}</time
+                  ></td
+                >
                 <td>
                   {#if job.kind === 'backup' && job.state === 'succeeded'}
-                    <Button size="sm" variant="secondary" onclick={() => queue('verify', job.generationId)} disabled={saving || loading}>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onclick={() => queue('verify', job.generationId)}
+                      disabled={saving || loading}
+                    >
                       Verify backup
                     </Button>
                   {/if}

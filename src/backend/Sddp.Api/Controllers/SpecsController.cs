@@ -9,6 +9,7 @@ using Sddp.Abstractions.ValueObjects;
 using Sddp.Api.Authorization;
 using Sddp.Api.Security;
 using Sddp.Api.Constants;
+using Sddp.Api.Services;
 using Sddp.Domain.Entities;
 using Sddp.Application.Features.AuditLogs.Queries;
 using Sddp.Application.Features.Specs.Commands;
@@ -90,6 +91,53 @@ public class SpecsController : BaseApiController
         }
 
         return Ok(ApiResponse<SpecDetailDto>.Ok(result));
+    }
+
+    /// <summary>
+    /// Doc page model: the spec, sanitized HTML for its Markdown fields and its sign-offs.
+    /// Read-only; available in every status.
+    /// </summary>
+    [HttpGet("{id}/doc")]
+    [ResourceScope<Spec>("id")]
+    [ProducesResponseType(typeof(ApiResponse<SpecDocModelDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetSpecDoc(
+        Guid id,
+        [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
+        [FromHeader(Name = "X-Project-Id")] string? projectIdHeader,
+        CancellationToken cancellationToken = default)
+    {
+        var tenantError = RequireTenantId(tenantIdHeader, out var tenantId);
+        if (tenantError is not null)
+        {
+            return tenantError;
+        }
+
+        var projectError = RequireProjectId(projectIdHeader, out var projectId);
+        if (projectError is not null)
+        {
+            return projectError;
+        }
+
+        var specId = GlobalUniqueId.FromGuid(id);
+        var spec = await _sender.Send(new GetSpecByIdQuery(tenantId, projectId, specId), cancellationToken);
+        if (spec is null)
+        {
+            return NotFound(ApiResponse<object>.Fail(ApiErrorCodes.Crud.NotFound, "Spec not found"));
+        }
+
+        var signOffs = await _sender.Send(new GetSpecSignOffsQuery(tenantId, projectId, specId), cancellationToken);
+        var html = new Dictionary<string, string>
+        {
+            ["description"] = DocMarkdown.ToHtml(spec.Description),
+            ["decision"] = DocMarkdown.ToHtml(spec.Decision),
+            ["context"] = DocMarkdown.ToHtml(spec.Context),
+            ["scope"] = DocMarkdown.ToHtml(spec.Scope),
+            ["outOfScope"] = DocMarkdown.ToHtml(spec.OutOfScope),
+            ["definitions"] = DocMarkdown.ToHtml(spec.Definitions),
+            ["acceptanceCriteria"] = DocMarkdown.ToHtml(spec.AcceptanceCriteria),
+            ["reviewTrigger"] = DocMarkdown.ToHtml(spec.ReviewTrigger),
+        };
+        return Ok(ApiResponse<SpecDocModelDto>.Ok(new SpecDocModelDto(spec, html, signOffs, DateTimeOffset.UtcNow)));
     }
 
     [HttpGet("code/{code}")]

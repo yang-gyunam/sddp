@@ -416,7 +416,8 @@ public class RequirementsController : BaseApiController
 
         var requirementId = GlobalUniqueId.FromGuid(id);
 
-        var result = await _sender.Send(new LinkRequirementConversationCommand(tenantId, projectId, requirementId, conversationId, userId), cancellationToken);
+        var result = await _sender.Send(new LinkRequirementConversationCommand(
+            tenantId, projectId, requirementId, conversationId, userId, dto.ExpectedUpdatedAt), cancellationToken);
 
         if (result is null)
         {
@@ -434,6 +435,7 @@ public class RequirementsController : BaseApiController
         Guid id,
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
         [FromHeader(Name = "X-Project-Id")] string? projectIdHeader,
+        [FromQuery] DateTimeOffset? expectedUpdatedAt = null,
         CancellationToken cancellationToken = default)
     {
         var tenantError = RequireTenantId(tenantIdHeader, out var tenantId);
@@ -456,7 +458,8 @@ public class RequirementsController : BaseApiController
 
         var requirementId = GlobalUniqueId.FromGuid(id);
 
-        var result = await _sender.Send(new UnlinkRequirementConversationCommand(tenantId, projectId, requirementId, userId), cancellationToken);
+        var result = await _sender.Send(new UnlinkRequirementConversationCommand(
+            tenantId, projectId, requirementId, userId, expectedUpdatedAt), cancellationToken);
 
         if (result is null)
         {

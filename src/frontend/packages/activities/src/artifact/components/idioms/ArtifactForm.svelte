@@ -4,22 +4,32 @@
   Follows GlossaryForm pattern with CollapsibleGroup sections.
 -->
 <script lang="ts">
-  import type { ArtifactType } from '../../types';
+  import type { Artifact } from '../../types';
+  import type { ArtifactContentFields } from '../../types/artifact-content';
   import { ARTIFACT_TYPES, ARTIFACT_TYPE_STYLES } from '../../types';
-  import type { UpsertArtifactRequest } from '../../services/ArtifactService';
+  import { decodeArtifactContent, encodeArtifactContent } from '../../services/ArtifactService';
+  import {
+    artifactContent,
+    artifactContentDiagnostics,
+    artifactFormValues,
+    artifactPathForWrite,
+  } from '../../utils/artifact-yaml-form';
+  import ContentYamlTools from '../../../shared/content/ContentYamlTools.svelte';
+  import {
+    contentFileName,
+    downloadText,
+    type ContentBody,
+  } from '../../../shared/content/content-import';
   import { Button, Input, Combobox } from '@sddp/ui';
   import type { ComboboxOption } from '@sddp/ui';
-  import { CollapsibleGroup } from '@sddp/shell';
+  import { CollapsibleGroup, createConfirmation } from '@sddp/shell';
   import ArtifactTypeIcon from './ArtifactTypeIcon.svelte';
 
   interface Props {
     loading?: boolean;
-    initialData?: Partial<UpsertArtifactRequest> & {
-      sourceConversationId?: string;
-      sourceRequirementId?: string;
-      glossaryTermId?: string;
-      ownerUserId?: string;
-    };
+    artifact?: Artifact | null;
+    projectId: string;
+    tenantId: string;
     memberCandidates?: ComboboxOption[];
     conversationCandidates?: ComboboxOption[];
     conversationSearchLoading?: boolean;
@@ -33,14 +43,16 @@
     onSearchRequirement?: (query: string) => void;
     onSearchSpec?: (query: string) => void;
     onSearchGlossary?: (query: string) => void;
-    onSubmit?: (data: UpsertArtifactRequest) => void;
+    onSubmit?: (data: ArtifactContentFields) => void;
     id?: string;
     class?: string;
   }
 
   let {
     loading = false,
-    initialData,
+    artifact = null,
+    projectId,
+    tenantId,
     memberCandidates = [],
     conversationCandidates = [],
     conversationSearchLoading = false,
@@ -63,57 +75,74 @@
   let basicExpanded = $state(true);
   let referencesExpanded = $state(true);
 
-  // Form state (hydrated from initialData via $effect)
   // eslint-disable-next-line svelte/prefer-writable-derived
-  let formData = $state({
-    specId: '',
-    artifactType: 'Entity' as ArtifactType,
-    entityName: '',
-    artifactPath: '',
-    sourceConversationId: '',
-    sourceRequirementId: '',
-    glossaryTermId: '',
-    ownerUserId: '',
-  });
-
-  // Hydrate form when initialData changes (including on mount)
+  let formData = $state<ArtifactContentFields>(artifactFormValues());
   $effect(() => {
-    formData = {
-      specId: initialData?.specId ?? '',
-      artifactType: (initialData?.artifactType ?? 'Entity') as ArtifactType,
-      entityName: initialData?.entityName ?? '',
-      artifactPath: initialData?.artifactPath ?? '',
-      sourceConversationId: initialData?.sourceConversationId ?? '',
-      sourceRequirementId: initialData?.sourceRequirementId ?? '',
-      glossaryTermId: initialData?.glossaryTermId ?? '',
-      ownerUserId: initialData?.ownerUserId ?? '',
-    };
+    formData = artifactFormValues(artifact);
   });
 
   const isFormValid = $derived(
     formData.specId.trim().length > 0 &&
       formData.artifactPath.trim().length > 0 &&
-      formData.entityName.trim().length > 0
+      !!(formData.entityName.trim() || (artifact && artifact.entityName === formData.entityName))
   );
+  const yamlScope = () =>
+    `${tenantId}/${projectId}/${artifact?.id ?? ''}/${artifact?.updatedAt ?? ''}`;
+  const { confirmAction } = createConfirmation(yamlScope);
+
+  function withCurrent(options: ComboboxOption[], id: string): ComboboxOption[] {
+    return id && !options.some((option) => option.value === id)
+      ? [...options, { value: id, label: id }]
+      : options;
+  }
 
   function handleSubmit() {
     if (!isFormValid || loading) return;
+    const artifactPath = artifactPathForWrite(formData.artifactPath, artifact?.artifactPath);
+    onSubmit?.({ ...formData, artifactPath });
+  }
 
-    const data: UpsertArtifactRequest = {
-      specId: formData.specId.trim(),
-      artifactPath: formData.artifactPath.trim(),
-      artifactType: formData.artifactType,
-      contentHash: 'pending',
-      entityName: formData.entityName.trim() || undefined,
-      generatorVersion: '1.0.0',
-      templateVersion: '1.0.0',
-      glossaryTermId: formData.glossaryTermId.trim() || undefined,
-      sourceConversationId: formData.sourceConversationId.trim() || undefined,
-      sourceRequirementId: formData.sourceRequirementId.trim() || undefined,
-      ownerUserId: formData.ownerUserId.trim() || undefined,
+  async function fillYaml(body: ContentBody): Promise<string[] | null> {
+    const scope = yamlScope();
+    const decoded = await decodeArtifactContent(tenantId, projectId, 'yaml', body);
+    if (loading || scope !== yamlScope()) return null;
+    const { artifactType, ...values } = formData;
+    if (
+      (artifactType !== 'Entity' || Object.values(values).some(Boolean)) &&
+      !(await confirmAction('Replace the values in this form with the YAML content?', {
+        title: 'Fill form from YAML',
+        confirmLabel: 'Replace values',
+      }))
+    )
+      return null;
+    if (loading || scope !== yamlScope()) return null;
+    const fields = decoded.content.fields;
+    formData = {
+      ...fields,
+      specId: fields.specId.toLowerCase(),
+      glossaryTermId: fields.glossaryTermId.toLowerCase(),
+      sourceConversationId: fields.sourceConversationId.toLowerCase(),
+      sourceRequirementId: fields.sourceRequirementId.toLowerCase(),
+      ownerUserId: fields.ownerUserId.toLowerCase(),
     };
+    return artifactContentDiagnostics(decoded, artifact);
+  }
 
-    onSubmit?.(data);
+  async function exportYaml(): Promise<void> {
+    const scope = yamlScope();
+    const content = artifactContent(formData, artifact);
+    const { text } = await encodeArtifactContent(tenantId, projectId, 'yaml', content);
+    if (scope === yamlScope()) {
+      downloadText(
+        text,
+        contentFileName(
+          formData.artifactPath || formData.entityName || 'new-artifact',
+          'artifact',
+          'yaml'
+        ),
+        'yaml'
+      );
+    }
   }
 </script>
 
@@ -126,6 +155,15 @@
     handleSubmit();
   }}
 >
+  {#if tenantId && projectId}
+    <ContentYamlTools
+      label="Artifact YAML"
+      testId="artifact-yaml-tools"
+      disabled={loading}
+      onFill={fillYaml}
+      onExport={exportYaml}
+    />
+  {/if}
   <!-- Basic Information -->
   <CollapsibleGroup
     title="Basic Information"
@@ -147,7 +185,7 @@
       <!-- Owner -->
       <Combobox
         label="Owner"
-        options={memberCandidates}
+        options={withCurrent(memberCandidates, formData.ownerUserId)}
         bind:value={formData.ownerUserId}
         placeholder="Search by name..."
         hint="Person responsible for this artifact"
@@ -183,7 +221,7 @@
         mono
         bind:value={formData.artifactPath}
         placeholder="src/backend/Sddp.Domain/Entities/Spec.cs"
-        hint="Relative path from repository root"
+        hint="Relative path from the project artifact root"
       />
     </div>
   </CollapsibleGroup>
@@ -200,7 +238,7 @@
       <!-- Source Conversation -->
       <Combobox
         label="Source Conversation"
-        options={conversationCandidates}
+        options={withCurrent(conversationCandidates, formData.sourceConversationId)}
         bind:value={formData.sourceConversationId}
         placeholder="Search by name..."
         hint="Link a conversation where this artifact was discussed"
@@ -211,7 +249,7 @@
       <!-- Source Requirement -->
       <Combobox
         label="Source Requirement"
-        options={requirementCandidates}
+        options={withCurrent(requirementCandidates, formData.sourceRequirementId)}
         bind:value={formData.sourceRequirementId}
         placeholder="Search by code or title..."
         hint="Link a requirement this artifact fulfills"
@@ -223,7 +261,7 @@
       <Combobox
         label="Source Spec"
         required
-        options={specCandidates}
+        options={withCurrent(specCandidates, formData.specId)}
         bind:value={formData.specId}
         placeholder="Search by code or title..."
         hint="The spec this artifact is generated from"
@@ -234,7 +272,7 @@
       <!-- Source Glossary -->
       <Combobox
         label="Source Glossary"
-        options={glossaryCandidates}
+        options={withCurrent(glossaryCandidates, formData.glossaryTermId)}
         bind:value={formData.glossaryTermId}
         placeholder="Search glossary terms..."
         hint="Optional glossary term linked to this artifact"

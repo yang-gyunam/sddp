@@ -79,6 +79,10 @@
     onUpdateEntitySchema?: (entityId: string, request: UpdateEntityMetadataRequest) => void;
     onDeleteEntitySchema?: (entityId: string) => void;
     onDeactivate?: () => void;
+    /** Opens the YAML / Markdown import preview (editable, non-Locked specs). */
+    onImport?: () => void;
+    /** Opens the A4 Doc tab; available in every status, read-only included. */
+    onDoc?: () => void;
     onClose?: () => void;
     /** Hide internal header (for Pattern B layout where header is rendered externally) */
     showHeader?: boolean;
@@ -110,6 +114,8 @@
     onUpdateEntitySchema,
     onDeleteEntitySchema,
     onDeactivate,
+    onImport,
+    onDoc,
     onClose,
     showHeader = true,
     readonly: isReadOnly = false,
@@ -559,7 +565,9 @@
   function startGeneration(): void {
     // Edition-neutral: the Free edition ships no generation tool. Where the edition has one, the
     // Generation tab's notice names it.
-    toast.info('Artifacts are not generated from this screen. This tab shows the results recorded on the server.');
+    toast.info(
+      'Artifacts are not generated from this screen. This tab shows the results recorded on the server.'
+    );
   }
 
   async function loadReportForType(type: AiAnalysisType): Promise<void> {
@@ -784,7 +792,7 @@
             <Icon name="x" size="sm" />
           </Button>
         {/if}
-        {#if !isReadOnly && onDeactivate && spec.status !== 'Locked'}
+        {#if onDoc || (!isReadOnly && (onDeactivate || onImport) && spec.status !== 'Locked')}
           <Dropdown position="bottom-right">
             {#snippet trigger({ toggle, open })}
               <IconButton
@@ -798,14 +806,36 @@
               />
             {/snippet}
             <div class="py-1 min-w-[160px]">
-              <Button
-                variant="unstyled"
-                onclick={onDeactivate}
-                class="w-full text-left px-3 py-1.5 text-xs font-medium hover:bg-[var(--color-surface-200)] transition-colors text-[var(--color-warning-600)] flex items-center gap-2"
-              >
-                <Icon name="lock" size="xs" />
-                Deactivate
-              </Button>
+              {#if onDoc}
+                <Button
+                  variant="unstyled"
+                  onclick={onDoc}
+                  class="w-full text-left px-3 py-1.5 text-xs font-medium hover:bg-[var(--color-surface-200)] transition-colors text-[var(--color-text-primary)] flex items-center gap-2"
+                >
+                  <Icon name="file-text" size="xs" />
+                  Doc
+                </Button>
+              {/if}
+              {#if onImport && !isReadOnly && spec.status !== 'Locked'}
+                <Button
+                  variant="unstyled"
+                  onclick={onImport}
+                  class="w-full text-left px-3 py-1.5 text-xs font-medium hover:bg-[var(--color-surface-200)] transition-colors text-[var(--color-text-primary)] flex items-center gap-2"
+                >
+                  <Icon name="upload" size="xs" />
+                  Import YAML / Markdown…
+                </Button>
+              {/if}
+              {#if onDeactivate && !isReadOnly && spec.status !== 'Locked'}
+                <Button
+                  variant="unstyled"
+                  onclick={onDeactivate}
+                  class="w-full text-left px-3 py-1.5 text-xs font-medium hover:bg-[var(--color-surface-200)] transition-colors text-[var(--color-warning-600)] flex items-center gap-2"
+                >
+                  <Icon name="lock" size="xs" />
+                  Deactivate
+                </Button>
+              {/if}
             </div>
           </Dropdown>
         {/if}

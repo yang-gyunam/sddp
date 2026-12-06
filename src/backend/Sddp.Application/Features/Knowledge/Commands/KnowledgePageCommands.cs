@@ -84,13 +84,11 @@ public sealed class CreateKnowledgePageCommandHandler
         }
 
         var title = KnowledgeCommandHelpers.NormalizeTitle(request.Dto.Title);
-        var slug = await KnowledgeCommandHelpers.CreateAvailableSlugAsync(
-            _unitOfWork,
-            request.TenantId,
-            request.ProjectId,
-            parentId,
-            title,
-            cancellationToken);
+        var hasExplicitSlug = !string.IsNullOrWhiteSpace(request.Dto.Slug);
+        var slug = hasExplicitSlug
+            ? KnowledgeCommandHelpers.NormalizeSlug(request.Dto.Slug!)
+            : await KnowledgeCommandHelpers.CreateAvailableSlugAsync(
+                _unitOfWork, request.TenantId, request.ProjectId, parentId, title, cancellationToken);
         var siblings = await _unitOfWork.Repository<KnowledgePage>().FindAsync(
             page => page.TenantId == request.TenantId
                 && page.ProjectId == request.ProjectId
@@ -100,7 +98,10 @@ public sealed class CreateKnowledgePageCommandHandler
             ? 10
             : siblings.Max(page => page.Position) + 10;
         var content = KnowledgeContentParser.Parse(
-            KnowledgeTemplates.Create(request.Dto.Template));
+            request.Dto.Content ?? KnowledgeTemplates.Create(request.Dto.Template));
+        await KnowledgeCommandHelpers.ValidateReferencesAsync(
+            _unitOfWork, request.TenantId, request.ProjectId, request.UserId, content.References, cancellationToken);
+        var tags = KnowledgeContentParser.NormalizeTags(request.Dto.Tags);
 
         var page = new KnowledgePage(
             request.TenantId,
@@ -110,10 +111,15 @@ public sealed class CreateKnowledgePageCommandHandler
             slug,
             content.Json,
             content.PlainText,
-            "[]",
+            KnowledgeContentParser.SerializeTags(tags),
             position,
             request.UserId);
+        if (hasExplicitSlug)
+            await KnowledgeCommandHelpers.EnsureSlugAvailableAsync(_unitOfWork, page, parentId, slug, cancellationToken);
+
         await _unitOfWork.Repository<KnowledgePage>().AddAsync(page, cancellationToken);
+        if (content.References.Count > 0)
+            await KnowledgeCommandHelpers.SynchronizeLinksAsync(_unitOfWork, page, content.References, cancellationToken);
         await _unitOfWork.Repository<KnowledgePageVersion>().AddAsync(
             new KnowledgePageVersion(page, request.UserId, "Initial draft"),
             cancellationToken);

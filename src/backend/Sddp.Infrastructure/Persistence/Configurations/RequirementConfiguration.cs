@@ -139,7 +139,8 @@ public class RequirementConfiguration : IEntityTypeConfiguration<Requirement>
             .HasConversion(
                 ts => ts.ToDateTimeOffset(),
                 dto => Timestamp.FromDateTimeOffset(dto))
-            .HasColumnName("updated_at");
+            .HasColumnName("updated_at")
+            .IsConcurrencyToken();
 
         // Self-referencing relationship (Parent-Children)
         builder.HasOne(r => r.Parent)

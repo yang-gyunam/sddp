@@ -1,5 +1,11 @@
 <!-- Activity: Projects > Nav: Requirements (project-{id}-requirements) | Screen ID: PRJ-REQ-001 -->
 <script lang="ts">
+  import DocMenuItem from '../../../shared/doc/DocMenuItem.svelte';
+  import ImportMenuItem from '../../../shared/content/ImportMenuItem.svelte';
+  import {
+    REQUIREMENT_UPDATED_EVENT,
+    type RequirementUpdatedDetail,
+  } from '../../../requirements/utils/requirement-import';
   import { createDetailChat } from '../../../ai/stores/detail-chat.svelte';
   import DetailChatPanel from '../../../ai/components/sections/DetailChatPanel.svelte';
   import DetailChatToggle from '../../../ai/components/idioms/DetailChatToggle.svelte';
@@ -407,8 +413,49 @@
     }, 300);
   }
 
+  // An import applied in its own tab updates the requirement shown here.
+  let importedDuringEdit = $state<RequirementDetail | null>(null);
+  $effect(() => {
+    const onUpdated = (event: Event) => {
+      const { projectId: updatedProject, requirement } = (
+        event as CustomEvent<RequirementUpdatedDetail>
+      ).detail;
+      if (updatedProject !== projectId) return;
+      if (selectedRequirement?.id === requirement.id) {
+        if (viewMode === 'edit') importedDuringEdit = requirement;
+        else selectedRequirement = requirement;
+      }
+      requirements = requirements.map((req) =>
+        req.id === requirement.id
+          ? {
+              ...req,
+              title: requirement.title,
+              description: requirement.description,
+              priority: requirement.priority,
+              updatedAt: requirement.updatedAt,
+            }
+          : req
+      );
+      prevVersionHistoryReqId = null;
+    };
+    window.addEventListener(REQUIREMENT_UPDATED_EVENT, onUpdated);
+    return () => window.removeEventListener(REQUIREMENT_UPDATED_EVENT, onUpdated);
+  });
+  $effect(() => {
+    const imported = importedDuringEdit;
+    if (!imported || viewMode === 'edit') return;
+    importedDuringEdit = null;
+    if (selectedRequirement?.id === imported.id) selectedRequirement = imported;
+  });
+
   async function handleUpdateRequirement(data: UpdateRequirementRequest): Promise<void> {
     if (!selectedRequirement) return;
+    if (importedDuringEdit?.id === selectedRequirement.id) {
+      toast.error(
+        'This requirement changed through an import. Close the form and reopen it to edit the latest version.'
+      );
+      return;
+    }
     formLoading = true;
     try {
       const authState = getAuthState();
@@ -1127,20 +1174,34 @@
                 {#if detailChat.visible}
                   <DetailChatToggle open={detailChat.open} onclick={detailChat.toggle} />
                 {/if}
-                {#if transitions.length > 0 || selectedRequirement!.status === 'Approved'}
-                  <Dropdown position="bottom-right">
-                    {#snippet trigger({ toggle, open })}
-                      <IconButton
-                        onclick={toggle}
-                        ariaHasPopup
-                        ariaExpanded={open}
-                        icon="more-vertical"
-                        variant="ghost"
-                        size="sm"
-                        title="More actions"
+                <Dropdown position="bottom-right">
+                  {#snippet trigger({ toggle, open })}
+                    <IconButton
+                      onclick={toggle}
+                      ariaHasPopup
+                      ariaExpanded={open}
+                      icon="more-vertical"
+                      variant="ghost"
+                      size="sm"
+                      title="More actions"
+                    />
+                  {/snippet}
+                  <div class="py-1 min-w-[160px]">
+                    <DocMenuItem
+                      {projectId}
+                      kind="requirements"
+                      id={selectedRequirement!.id}
+                      version={selectedRequirement!.version}
+                    />
+                    {#if isEditable(selectedRequirement!.status)}
+                      <ImportMenuItem
+                        {projectId}
+                        kind="requirements"
+                        id={selectedRequirement!.id}
                       />
-                    {/snippet}
-                    <div class="py-1 min-w-[160px]">
+                    {/if}
+                    {#if transitions.length > 0 || selectedRequirement!.status === 'Approved'}
+                      <div class="my-1 border-t border-[var(--color-border-secondary)]"></div>
                       {#if transitions.length > 0}
                         <div
                           class="px-3 py-1 text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]"
@@ -1172,9 +1233,9 @@
                           Promote to Spec
                         </Button>
                       {/if}
-                    </div>
-                  </Dropdown>
-                {/if}
+                    {/if}
+                  </div>
+                </Dropdown>
                 <IconButton
                   icon="x"
                   variant="ghost"
@@ -1196,6 +1257,8 @@
           <div class="flex-1 min-h-0 overflow-y-auto p-4">
             <RequirementForm
               mode="create"
+              tenantId={getAuthState().user?.tenantId ?? ''}
+              {projectId}
               loading={formLoading}
               {parentCandidates}
               {memberCandidates}
@@ -1243,6 +1306,8 @@
           <div class="flex-1 min-h-0 overflow-y-auto p-4">
             <RequirementForm
               mode="edit"
+              tenantId={getAuthState().user?.tenantId ?? ''}
+              {projectId}
               loading={formLoading}
               {memberCandidates}
               {parentCandidates}
@@ -1259,6 +1324,10 @@
                 parentId: selectedRequirement.parentId ?? undefined,
                 ownerUserId: selectedRequirement.owner?.id ?? undefined,
                 conversationId: selectedRequirement.conversationId ?? undefined,
+                id: selectedRequirement.id,
+                version: selectedRequirement.version,
+                status: selectedRequirement.status,
+                level: selectedRequirement.level,
               }}
               onSubmit={handleUpdateRequirement}
             />

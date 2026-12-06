@@ -1,5 +1,6 @@
 <!-- Activity: Projects > Files | Committed files with current SDDP context. -->
 <script lang="ts">
+  import DocMoreMenu from '../../../shared/doc/DocMoreMenu.svelte';
   import { onDestroy, untrack } from 'svelte';
   import { Icon, FileIcon, IconButton, Button } from '@sddp/ui';
   import {
@@ -204,6 +205,16 @@
                 {:else if model.selection.path}<span class="revision">Latest</span>{/if}
                 {#if detailChat.visible}
                   <DetailChatToggle open={detailChat.open} onclick={detailChat.toggle} />
+                {/if}
+                {#if model.selection.path && !isFolder}
+                  <DocMoreMenu
+                    {projectId}
+                    kind="files"
+                    id={model.selection.revision
+                      ? (model.selection.revisionPath ?? model.selection.path)
+                      : model.selection.path}
+                    version={model.selection.revision}
+                  />
                 {/if}
               {/snippet}
             </DetailHeader>

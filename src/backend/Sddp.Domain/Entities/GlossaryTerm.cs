@@ -39,12 +39,12 @@ public class GlossaryTerm : VersionedEntityBase
     /// <summary>
     /// Usage examples stored as a JSON array
     /// </summary>
-    public List<string> UsageExamples { get; private set; } = new();
+    public List<string> UsageExamples { get; private set => field = value ?? []; } = [];
 
     /// <summary>
     /// Related term IDs stored as a JSON array
     /// </summary>
-    public List<GlobalUniqueId> RelatedTermIds { get; private set; } = new();
+    public List<GlobalUniqueId> RelatedTermIds { get; private set => field = value ?? []; } = [];
 
     /// <summary>
     /// Source reference (document, URL, etc.)

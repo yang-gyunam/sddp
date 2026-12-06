@@ -1,5 +1,7 @@
 <!-- Section: RequirementDetailView — Projects > Requirements -->
 <script lang="ts">
+  import DocMenuItem from '../../../shared/doc/DocMenuItem.svelte';
+  import ImportMenuItem from '../../../shared/content/ImportMenuItem.svelte';
   import { Icon, IconButton, Button, Spinner } from '@sddp/ui';
   import DetailHeader from '../../../shared/components/idioms/DetailHeader.svelte';
   import DetailTitle from '../../../shared/components/idioms/DetailTitle.svelte';
@@ -214,20 +216,34 @@
           <IconButton icon="x" variant="ghost" size="sm" title="Close" onclick={onClose} />
         {/if}
         <!-- More actions (rightmost) -->
-        {#if !isReadOnly && (availableTransitions.length > 0 || (canPromote && onPromoteToSpec))}
-          <Dropdown position="bottom-right">
-            {#snippet trigger({ toggle, open })}
-              <IconButton
-                onclick={toggle}
-                ariaHasPopup
-                ariaExpanded={open}
-                icon="more-vertical"
-                variant="ghost"
-                size="sm"
-                title="More actions"
+        <Dropdown position="bottom-right">
+          {#snippet trigger({ toggle, open })}
+            <IconButton
+              onclick={toggle}
+              ariaHasPopup
+              ariaExpanded={open}
+              icon="more-vertical"
+              variant="ghost"
+              size="sm"
+              title="More actions"
+            />
+          {/snippet}
+          <div class="py-1 min-w-[160px]">
+            <DocMenuItem
+              projectId={requirement.projectId}
+              kind="requirements"
+              id={requirement.id}
+              version={requirement.version}
+            />
+            {#if !isReadOnly && canEdit}
+              <ImportMenuItem
+                projectId={requirement.projectId}
+                kind="requirements"
+                id={requirement.id}
               />
-            {/snippet}
-            <div class="py-1 min-w-[160px]">
+            {/if}
+            {#if !isReadOnly && (availableTransitions.length > 0 || (canPromote && onPromoteToSpec))}
+              <div class="my-1 border-t border-[var(--color-border-secondary)]"></div>
               {#if availableTransitions.length > 0}
                 <div
                   class="px-3 py-1 text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]"
@@ -259,9 +275,9 @@
                   Promote to Spec
                 </Button>
               {/if}
-            </div>
-          </Dropdown>
-        {/if}
+            {/if}
+          </div>
+        </Dropdown>
       {/snippet}
     </DetailHeader>
   {/if}

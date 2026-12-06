@@ -175,6 +175,14 @@ public class UnitOfWork : IUnitOfWork
         {
             if (exception.Entries.Any(entry => entry.Entity is Spec))
                 throw new ConflictException("The specification changed after you opened it. Reload its latest version.");
+            if (exception.Entries.Any(entry => entry.Entity is Requirement))
+                throw new ConflictException("The requirement changed after you opened it. Reload its latest version.");
+            if (exception.Entries.Any(entry => entry.Entity is GlossaryTerm))
+                throw new ConflictException("The glossary term changed after you opened it. Reload its latest version.");
+            if (exception.Entries.Any(entry => entry.Entity is TaskItem or TaskAcceptanceCriterion))
+                throw new ConflictException("The task changed after you opened it. Reload the task.");
+            if (exception.Entries.Any(entry => entry.Entity is ArtifactTracking))
+                throw new ConflictException("The artifact changed after you opened it. Reload the artifact.");
             if (exception.Entries.Any(entry => entry.Entity is Diagram))
                 throw new ConflictException("The diagram changed after you opened it. Reload its latest revision.");
             if (exception.Entries.Any(entry => entry.Entity is Project))
@@ -200,6 +208,8 @@ public class UnitOfWork : IUnitOfWork
         catch (DbUpdateException exception)
             when (TryGetUniqueViolationConstraint(exception, out var constraintName))
         {
+            if (constraintName == "ux_artifact_trackings_identity")
+                throw new ConflictException("An active artifact already tracks this path and specification.");
             // Slug allocation reads siblings before writing, so two concurrent creates under the
             // same parent can both pass the pre-check and collide on the partial unique index.
             // Translate that race into the same 409 the pre-check produces instead of a 500.

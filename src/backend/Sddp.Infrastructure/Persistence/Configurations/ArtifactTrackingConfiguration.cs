@@ -66,8 +66,7 @@ public class ArtifactTrackingConfiguration : IEntityTypeConfiguration<ArtifactTr
 
         builder.Property(x => x.TemplateVersion)
             .HasColumnName("template_version")
-            .IsRequired()
-            .HasMaxLength(20);
+            .HasMaxLength(50);
 
         builder.Property(x => x.ArtifactCategory)
             .HasColumnName("artifact_category")
@@ -91,7 +90,7 @@ public class ArtifactTrackingConfiguration : IEntityTypeConfiguration<ArtifactTr
         builder.Property(x => x.EntityName)
             .HasColumnName("entity_name")
             .IsRequired()
-            .HasMaxLength(200);
+            .HasMaxLength(ArtifactTracking.EntityNameMaxLength);
 
         builder.Property(x => x.GlossaryTermId)
             .HasColumnName("glossary_term_id")
@@ -129,7 +128,8 @@ public class ArtifactTrackingConfiguration : IEntityTypeConfiguration<ArtifactTr
                 ts => ts.ToDateTimeOffset(),
                 dto => Timestamp.FromDateTimeOffset(dto))
             .HasColumnName("updated_at")
-            .IsRequired();
+            .IsRequired()
+            .IsConcurrencyToken();
 
         builder.Property(x => x.CreatedBy)
             .HasColumnName("created_by")

@@ -27,7 +27,9 @@ public record UpdateGlossaryTermDto(
     string? SourceSpecId = null,
     string? SourceConversationId = null,
     string? SourceRequirementId = null,
-    string? OwnerUserId = null);
+    string? OwnerUserId = null,
+    string? ExpectedVersion = null,
+    DateTimeOffset? ExpectedUpdatedAt = null);
 
 public record GlossaryTermDto(
     string Id,

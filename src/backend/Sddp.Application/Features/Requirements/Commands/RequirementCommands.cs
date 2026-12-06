@@ -7,6 +7,7 @@ using Sddp.Abstractions.Exceptions;
 using Sddp.Abstractions.Interfaces;
 using Sddp.Abstractions.ValueObjects;
 using Sddp.Application.Features.Conversations.Commands;
+using Sddp.Application.Features.References;
 using Sddp.Application.Requests;
 using Sddp.Domain.Entities;
 using AuditActions = Sddp.Domain.Entities.AuditLog.Actions;
@@ -57,16 +58,10 @@ public sealed class CreateRequirementCommandHandler : IRequestHandler<CreateRequ
 
         if (!string.IsNullOrEmpty(request.Dto.ParentId))
         {
-            if (!GlobalUniqueId.TryParse(request.Dto.ParentId, out var parsedParentId))
-            {
-                throw new SddpException("VALIDATION_ERROR", "Invalid parent ID format");
-            }
-
-            var parent = await (requirementRepo.GetByIdAsync(parsedParentId, cancellationToken)).ConfigureAwait(false);
-            if (parent is null || !parent.IsActive)
-            {
-                throw new SddpException("VALIDATION_ERROR", "Parent requirement not found");
-            }
+            // The parent id may come from an imported file: it must be a current item of this project.
+            var parsedParentId = await ProjectReferenceAccess.RequireRequirementAsync(_unitOfWork, request.TenantId,
+                request.ProjectId, request.Dto.ParentId, cancellationToken).ConfigureAwait(false);
+            var parent = (await (requirementRepo.GetByIdAsync(parsedParentId, cancellationToken)).ConfigureAwait(false))!;
 
             autoLevel = parent.Level switch
             {
@@ -85,9 +80,8 @@ public sealed class CreateRequirementCommandHandler : IRequestHandler<CreateRequ
         GlobalUniqueId? ownerUserId = null;
         if (!string.IsNullOrEmpty(request.Dto.OwnerUserId))
         {
-            if (!GlobalUniqueId.TryParse(request.Dto.OwnerUserId, out var parsedOwnerId))
-                throw new SddpException("VALIDATION_ERROR", "Invalid owner user ID format");
-            ownerUserId = parsedOwnerId;
+            ownerUserId = await ProjectReferenceAccess.RequireProjectMemberAsync(_unitOfWork, request.ProjectId,
+                request.Dto.OwnerUserId, cancellationToken).ConfigureAwait(false);
         }
 
         var requirement = new Requirement(
@@ -156,6 +150,11 @@ public sealed class UpdateRequirementCommandHandler : IRequestHandler<UpdateRequ
             return null;
         }
 
+        // Optional optimistic check (imports send it): the version the caller previewed must still be current.
+        if (request.Dto.ExpectedVersion is { } expectedVersion && expectedVersion != requirement.Version.ToString())
+            throw new ConflictException("The requirement changed after you opened it. Reload its latest version.");
+        RequirementCommandValidation.EnsureExpectedUpdatedAt(requirement, request.Dto.ExpectedUpdatedAt);
+
         // SCD Type 6: Create historical snapshot before modifying
         var snapshot = requirement.CreateHistoricalSnapshot();
         await (requirementRepo.AddAsync(snapshot, cancellationToken)).ConfigureAwait(false);
@@ -174,18 +173,17 @@ public sealed class UpdateRequirementCommandHandler : IRequestHandler<UpdateRequ
                 var setParentResult = requirement.SetParent(null);
                 setParentResult.EnsureSuccess("VALIDATION_ERROR");
             }
-            else
+            else if (!GlobalUniqueId.TryParse(request.Dto.ParentId, out var sameParentId) || requirement.ParentId != sameParentId)
             {
-                if (!GlobalUniqueId.TryParse(request.Dto.ParentId, out var parsedParentId))
-                    throw new SddpException("VALIDATION_ERROR", "Invalid parent ID format");
+                // A changed parent is re-checked: it may come from an imported file. Re-sending the
+                // parent already linked grants nothing new.
+                var parsedParentId = await ProjectReferenceAccess.RequireRequirementAsync(_unitOfWork, request.TenantId,
+                    request.ProjectId, request.Dto.ParentId, cancellationToken).ConfigureAwait(false);
 
                 if (parsedParentId == requirement.Id)
                     throw new SddpException("VALIDATION_ERROR", "Requirement cannot be its own parent");
 
-                var parent = await (requirementRepo.GetByIdAsync(parsedParentId, cancellationToken)).ConfigureAwait(false);
-                if (parent is null || !parent.IsActive || parent.ValidTo != null)
-                    throw new SddpException("VALIDATION_ERROR", "Parent requirement not found");
-
+                var parent = (await (requirementRepo.GetByIdAsync(parsedParentId, cancellationToken)).ConfigureAwait(false))!;
                 RequirementCommandValidation.ValidateParentChildLevel(parent.Level, requirement.Level);
 
                 var setParentResult2 = requirement.SetParent(parsedParentId);
@@ -197,10 +195,9 @@ public sealed class UpdateRequirementCommandHandler : IRequestHandler<UpdateRequ
         {
             if (string.IsNullOrEmpty(request.Dto.OwnerUserId))
                 requirement.SetOwner(null);
-            else if (GlobalUniqueId.TryParse(request.Dto.OwnerUserId, out var parsedOwnerId))
-                requirement.SetOwner(parsedOwnerId);
-            else
-                throw new SddpException("VALIDATION_ERROR", "Invalid owner user ID format");
+            else if (!GlobalUniqueId.TryParse(request.Dto.OwnerUserId, out var sameOwnerId) || requirement.OwnerUserId != sameOwnerId)
+                requirement.SetOwner(await ProjectReferenceAccess.RequireProjectMemberAsync(_unitOfWork, request.ProjectId,
+                    request.Dto.OwnerUserId, cancellationToken).ConfigureAwait(false));
         }
 
         requirement.SetUpdatedBy(request.UserId);
@@ -359,7 +356,8 @@ public sealed record LinkRequirementConversationCommand(
     GlobalUniqueId ProjectId,
     GlobalUniqueId RequirementId,
     GlobalUniqueId ConversationId,
-    GlobalUniqueId UserId) : ICommand<RequirementDto?>, IAuditableRequest<RequirementDto?>
+    GlobalUniqueId UserId,
+    DateTimeOffset? ExpectedUpdatedAt = null) : ICommand<RequirementDto?>, IAuditableRequest<RequirementDto?>
 {
     public AuditLogRequest? AuditLog { get; set; }
     public AuditLogRequest? GetAuditLogRequest(RequirementDto? response) => AuditLog;
@@ -398,12 +396,21 @@ public sealed class LinkRequirementConversationCommandHandler : IRequestHandler<
             return null;
         }
 
+        RequirementCommandValidation.EnsureExpectedUpdatedAt(requirement, request.ExpectedUpdatedAt);
         var conversation = await (conversationRepo.GetByIdAsync(request.ConversationId, cancellationToken)).ConfigureAwait(false);
         if (conversation is null
             || conversation.TenantId != request.TenantId
             || !conversation.IsActive)
         {
-            throw new SddpException("LINK_ERROR", "Conversation not found");
+            throw new SddpException("VALIDATION_ERROR", "Conversation not found");
+        }
+
+        // A newly linked conversation must be in this project's scope and readable by the caller
+        // (the id may come from an imported file). Re-linking the same conversation grants nothing new.
+        if (requirement.ConversationId != request.ConversationId)
+        {
+            await ProjectReferenceAccess.RequireConversationAsync(_unitOfWork, request.TenantId, request.ProjectId,
+                request.UserId, request.ConversationId.ToString(), cancellationToken).ConfigureAwait(false);
         }
 
         var previousConversationId = requirement.ConversationId?.ToString();
@@ -474,7 +481,8 @@ public sealed record UnlinkRequirementConversationCommand(
     GlobalUniqueId TenantId,
     GlobalUniqueId ProjectId,
     GlobalUniqueId RequirementId,
-    GlobalUniqueId UserId) : ICommand<RequirementDto?>, IAuditableRequest<RequirementDto?>
+    GlobalUniqueId UserId,
+    DateTimeOffset? ExpectedUpdatedAt = null) : ICommand<RequirementDto?>, IAuditableRequest<RequirementDto?>
 {
     public AuditLogRequest? AuditLog { get; set; }
     public AuditLogRequest? GetAuditLogRequest(RequirementDto? response) => AuditLog;
@@ -513,6 +521,7 @@ public sealed class UnlinkRequirementConversationCommandHandler : IRequestHandle
             return null;
         }
 
+        RequirementCommandValidation.EnsureExpectedUpdatedAt(requirement, request.ExpectedUpdatedAt);
         var previousConversationId = requirement.ConversationId;
         requirement.UnlinkConversation();
         requirement.SetUpdatedBy(request.UserId);
@@ -580,6 +589,15 @@ public sealed class UnlinkRequirementConversationCommandHandler : IRequestHandle
 
 internal static class RequirementCommandValidation
 {
+    internal static void EnsureExpectedUpdatedAt(Requirement requirement, DateTimeOffset? expectedUpdatedAt)
+    {
+        // PostgreSQL stores microseconds while an immediate save response can include 100 ns ticks.
+        if (expectedUpdatedAt is { } expected && (requirement.ValidTo is not null
+            || expected.UtcTicks / TimeSpan.TicksPerMicrosecond
+                != requirement.UpdatedAt.ToDateTimeOffset().UtcTicks / TimeSpan.TicksPerMicrosecond))
+            throw new ConflictException("The requirement changed after you opened it. Reload its latest version.");
+    }
+
     internal static void ValidateParentChildLevel(RequirementLevel parentLevel, RequirementLevel childLevel)
     {
         var isValid = (parentLevel, childLevel) switch

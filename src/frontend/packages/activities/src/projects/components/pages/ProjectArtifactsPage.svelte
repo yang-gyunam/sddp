@@ -1,5 +1,13 @@
 <!-- Activity: Projects > Nav: Artifacts (project-{id}-artifacts) | Screen ID: PRJ-ART-001 -->
 <script lang="ts">
+  import DocMenuItem from '../../../shared/doc/DocMenuItem.svelte';
+  import ImportMenuItem from '../../../shared/content/ImportMenuItem.svelte';
+  import { ARTIFACT_UPDATED_EVENT } from '../../../artifact/utils/artifact-import';
+  import {
+    artifactCreateRequest,
+    artifactMetadataRequest,
+  } from '../../../artifact/utils/artifact-yaml-form';
+  import type { ArtifactContentFields } from '../../../artifact/types/artifact-content';
   import { createDetailChat } from '../../../ai/stores/detail-chat.svelte';
   import DetailChatPanel from '../../../ai/components/sections/DetailChatPanel.svelte';
   import DetailChatToggle from '../../../ai/components/idioms/DetailChatToggle.svelte';
@@ -45,18 +53,17 @@
     regenerateArtifact,
     verifyArtifact,
     upsertArtifact,
+    updateArtifactMetadata,
     deactivateArtifact,
   } from '../../../artifact/services/ArtifactService';
-  import type {
-    UpsertArtifactRequest,
-    ArtifactStatusCounts,
-  } from '../../../artifact/services/ArtifactService';
+  import type { ArtifactStatusCounts } from '../../../artifact/services/ArtifactService';
   import { searchSpecs } from '../../../specs/services/SpecService';
   import { searchTerms } from '../../../glossary/services/GlossaryService';
   import { searchConversations } from '../../../conversations/services/ConversationService';
   import { searchRequirements } from '../../../requirements/services/RequirementService';
   import { getAuthState } from '@sddp/shell/auth';
   import type {
+    Artifact,
     ArtifactTypeGroup,
     ArtifactFilterType,
     ArtifactSummary,
@@ -92,8 +99,9 @@
   let latestArtifactsRequestId = $state(0);
   let viewMode = $state<'detail' | 'create' | 'edit'>('detail');
   let formLoading = $state(false);
-  let editArtifactSpecId = $state('');
-  let editingArtifactId = $state<string | null>(null);
+  // Keep the edit fields and revision tied to the same read.
+  let editingArtifact = $state.raw<Artifact | null>(null);
+  const tenantId = $derived($authStore.user?.tenantId ?? '');
   let editRequestGeneration = $state(0);
   const artifactMaintenanceEnabled = appConfig.get('enableArtifactMaintenance');
 
@@ -190,29 +198,6 @@
 
   // Selected artifact (derived)
   const selectedArtifact = $derived(allArtifacts.find((a) => a.id === selectedArtifactId) ?? null);
-
-  // Initial data for edit form
-  /** The artifact the edit form is bound to; falls back to the selection outside edit mode. */
-  const editingArtifact = $derived(
-    editingArtifactId
-      ? (allArtifacts.find((a) => a.id === editingArtifactId) ?? null)
-      : selectedArtifact
-  );
-
-  const editInitialData = $derived.by(() => {
-    const selectedArtifact = editingArtifact;
-    if (!selectedArtifact) return undefined;
-    return {
-      specId: editArtifactSpecId,
-      artifactPath: selectedArtifact.artifactPath,
-      artifactType: selectedArtifact.artifactType,
-      entityName: selectedArtifact.entityName,
-      glossaryTermId: selectedArtifact.glossaryTermId ?? '',
-      sourceConversationId: selectedArtifact.sourceConversationId ?? '',
-      sourceRequirementId: selectedArtifact.sourceRequirementId ?? '',
-      ownerUserId: selectedArtifact.owner?.id ?? '',
-    };
-  });
 
   // Status counts (derived from all artifacts)
   /** Project-wide totals from the server, or null until the first page lands. */
@@ -493,8 +478,7 @@
       const fullArtifact = await getArtifactById(tenantId, projectId, targetArtifact.id);
       if (requestId !== editRequestGeneration) return;
 
-      editingArtifactId = targetArtifact.id;
-      editArtifactSpecId = fullArtifact.specId;
+      editingArtifact = fullArtifact;
 
       // Pre-populate Combobox candidates with existing references
       specCandidates = targetArtifact.specCode
@@ -540,21 +524,35 @@
     }
   }
 
+  $effect(() => {
+    function onArtifactImported(event: Event) {
+      const saved = (event as CustomEvent<Artifact>).detail;
+      if (saved.tenantId !== tenantId || saved.projectId !== projectId) return;
+      if (viewMode === 'edit' && editingArtifact?.id === saved.id) {
+        toast.info('This artifact changed in another tab. Reopen the edit form before saving.');
+      } else if (viewMode === 'detail') {
+        void loadArtifacts();
+      }
+    }
+    window.addEventListener(ARTIFACT_UPDATED_EVENT, onArtifactImported);
+    return () => window.removeEventListener(ARTIFACT_UPDATED_EVENT, onArtifactImported);
+  });
+
   function handleCancelForm() {
     // Release the edit target too, or the next form would inherit it.
-    editingArtifactId = null;
+    editingArtifact = null;
     editRequestGeneration++;
     viewMode = 'detail';
   }
 
-  async function handleCreateArtifactSubmit(data: UpsertArtifactRequest) {
+  async function handleCreateArtifactSubmit(data: ArtifactContentFields) {
     formLoading = true;
     repositoryRequired = false;
     try {
       const authState = getAuthState();
       const tenantId = authState.user?.tenantId;
       if (!tenantId) return;
-      await upsertArtifact(tenantId, projectId, data);
+      await upsertArtifact(tenantId, projectId, artifactCreateRequest(data));
       viewMode = 'detail';
       await loadArtifacts();
       toast.success('Artifact created successfully');
@@ -568,23 +566,25 @@
     }
   }
 
-  async function handleEditArtifactSubmit(data: UpsertArtifactRequest) {
+  async function handleEditArtifactSubmit(data: ArtifactContentFields) {
     formLoading = true;
     repositoryRequired = false;
     try {
       const authState = getAuthState();
       const tenantId = authState.user?.tenantId;
       if (!tenantId) return;
-      if (!editingArtifactId) {
+      const target = editingArtifact;
+      if (!target) {
         toast.error('Lost track of which artifact was being edited. Reopen it and try again.');
         return;
       }
-
-      await upsertArtifact(tenantId, projectId, {
-        ...data,
-        artifactId: editingArtifactId,
-      });
-      editingArtifactId = null;
+      await updateArtifactMetadata(
+        tenantId,
+        projectId,
+        target.id,
+        artifactMetadataRequest(data, target.updatedAt)
+      );
+      editingArtifact = null;
       viewMode = 'detail';
       await loadArtifacts();
       toast.success('Artifact updated successfully');
@@ -840,14 +840,15 @@
                 />
               {/snippet}
             </DetailHeader>
-          {:else if viewMode === 'edit' && selectedArtifact}
+          {:else if viewMode === 'edit' && editingArtifact}
+            {@const target = editingArtifact}
             <DetailHeader>
               {#snippet leading()}
-                <ArtifactTypeIcon type={selectedArtifact.artifactType} size={20} />
+                <ArtifactTypeIcon type={target.artifactType} size={20} />
               {/snippet}
               <DetailTitle title="Edit Artifact">
                 <span class="text-xs text-[var(--color-text-tertiary)] truncate min-w-0">
-                  {selectedArtifact.artifactPath}
+                  {target.artifactPath}
                 </span>
               </DetailTitle>
               {#snippet actions()}
@@ -912,6 +913,14 @@
                     />
                   {/snippet}
                   <div class="py-1 min-w-[160px]">
+                    <DocMenuItem
+                      {projectId}
+                      kind="artifacts"
+                      id={selectedArtifact.id}
+                      version={selectedArtifact.updatedAt}
+                    />
+                    <ImportMenuItem {projectId} kind="artifacts" id={selectedArtifact.id} />
+                    <div class="my-1 border-t border-[var(--color-border-secondary)]"></div>
                     {#if artifactMaintenanceEnabled}
                       <Button
                         variant="unstyled"
@@ -964,6 +973,8 @@
               </div>
             {/if}
             <ArtifactForm
+              {projectId}
+              {tenantId}
               loading={formLoading}
               {memberCandidates}
               {conversationCandidates}
@@ -981,7 +992,7 @@
               onSubmit={handleCreateArtifactSubmit}
             />
           </div>
-        {:else if viewMode === 'edit' && selectedArtifact}
+        {:else if viewMode === 'edit' && editingArtifact}
           <div class="flex-1 min-h-0 overflow-y-auto p-4">
             {#if repositoryRequired}
               <div role="alert" class="mb-4 text-sm text-[var(--color-text-secondary)]">
@@ -995,8 +1006,10 @@
               </div>
             {/if}
             <ArtifactForm
+              {projectId}
+              {tenantId}
               loading={formLoading}
-              initialData={editInitialData}
+              artifact={editingArtifact}
               {memberCandidates}
               {conversationCandidates}
               {conversationSearchLoading}

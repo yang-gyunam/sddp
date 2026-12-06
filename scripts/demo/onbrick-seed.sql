@@ -14,24 +14,24 @@ BEGIN;
 -- Step 0: Clear existing OnBrick data
 -- =============================================================================
 -- Prevent conflicts from previous runs
-DELETE FROM artifact_trackings WHERE tenant_id = '00000000-0000-0000-0010-000000000001';
-DELETE FROM glossary_terms WHERE tenant_id = '00000000-0000-0000-0010-000000000001';
-DELETE FROM relationships WHERE tenant_id = '00000000-0000-0000-0010-000000000001';
-DELETE FROM worklogs WHERE tenant_id = '00000000-0000-0000-0010-000000000001';
-DELETE FROM tasks WHERE tenant_id = '00000000-0000-0000-0010-000000000001';
-DELETE FROM sign_offs WHERE tenant_id = '00000000-0000-0000-0010-000000000001';
-DELETE FROM specs WHERE tenant_id = '00000000-0000-0000-0010-000000000001';
-DELETE FROM requirements WHERE tenant_id = '00000000-0000-0000-0010-000000000001';
-DELETE FROM messages WHERE tenant_id = '00000000-0000-0000-0010-000000000001';
+DELETE FROM artifact_trackings WHERE project_id = '00000000-0000-0000-0020-000000000021';
+DELETE FROM glossary_terms WHERE project_id = '00000000-0000-0000-0020-000000000021';
+DELETE FROM relationships WHERE project_id = '00000000-0000-0000-0020-000000000021';
+DELETE FROM worklogs WHERE project_id = '00000000-0000-0000-0020-000000000021';
+DELETE FROM tasks WHERE project_id = '00000000-0000-0000-0020-000000000021';
+DELETE FROM sign_offs WHERE project_id = '00000000-0000-0000-0020-000000000021';
+DELETE FROM specs WHERE project_id = '00000000-0000-0000-0020-000000000021';
+DELETE FROM requirements WHERE project_id = '00000000-0000-0000-0020-000000000021';
+DELETE FROM messages WHERE project_id = '00000000-0000-0000-0020-000000000021';
 DELETE FROM conversation_members
     WHERE conversation_id IN (
-        SELECT id FROM conversations WHERE tenant_id = '00000000-0000-0000-0010-000000000001'
+        SELECT id FROM conversations WHERE project_id = '00000000-0000-0000-0020-000000000021'
     );
 DELETE FROM channels
     WHERE id IN (
-        SELECT id FROM conversations WHERE tenant_id = '00000000-0000-0000-0010-000000000001'
+        SELECT id FROM conversations WHERE project_id = '00000000-0000-0000-0020-000000000021'
     );
-DELETE FROM conversations WHERE tenant_id = '00000000-0000-0000-0010-000000000001';
+DELETE FROM conversations WHERE project_id = '00000000-0000-0000-0020-000000000021';
 
 -- =============================================================================
 -- Step 1: Conversations (2 Channels)
@@ -477,16 +477,16 @@ DECLARE
     glossary_count INT;
     artifact_count INT;
 BEGIN
-    SELECT COUNT(*) INTO conv_count FROM conversations WHERE tenant_id = '00000000-0000-0000-0010-000000000001';
-    SELECT COUNT(*) INTO msg_count FROM messages WHERE tenant_id = '00000000-0000-0000-0010-000000000001';
-    SELECT COUNT(*) INTO req_count FROM requirements WHERE tenant_id = '00000000-0000-0000-0010-000000000001';
-    SELECT COUNT(*) INTO spec_count FROM specs WHERE tenant_id = '00000000-0000-0000-0010-000000000001';
-    SELECT COUNT(*) INTO signoff_count FROM sign_offs WHERE tenant_id = '00000000-0000-0000-0010-000000000001';
-    SELECT COUNT(*) INTO task_count FROM tasks WHERE tenant_id = '00000000-0000-0000-0010-000000000001';
-    SELECT COUNT(*) INTO worklog_count FROM worklogs WHERE tenant_id = '00000000-0000-0000-0010-000000000001';
-    SELECT COUNT(*) INTO rel_count FROM relationships WHERE tenant_id = '00000000-0000-0000-0010-000000000001';
-    SELECT COUNT(*) INTO glossary_count FROM glossary_terms WHERE tenant_id = '00000000-0000-0000-0010-000000000001';
-    SELECT COUNT(*) INTO artifact_count FROM artifact_trackings WHERE tenant_id = '00000000-0000-0000-0010-000000000001';
+    SELECT COUNT(*) INTO conv_count FROM conversations WHERE project_id = '00000000-0000-0000-0020-000000000021';
+    SELECT COUNT(*) INTO msg_count FROM messages WHERE project_id = '00000000-0000-0000-0020-000000000021';
+    SELECT COUNT(*) INTO req_count FROM requirements WHERE project_id = '00000000-0000-0000-0020-000000000021';
+    SELECT COUNT(*) INTO spec_count FROM specs WHERE project_id = '00000000-0000-0000-0020-000000000021';
+    SELECT COUNT(*) INTO signoff_count FROM sign_offs WHERE project_id = '00000000-0000-0000-0020-000000000021';
+    SELECT COUNT(*) INTO task_count FROM tasks WHERE project_id = '00000000-0000-0000-0020-000000000021';
+    SELECT COUNT(*) INTO worklog_count FROM worklogs WHERE project_id = '00000000-0000-0000-0020-000000000021';
+    SELECT COUNT(*) INTO rel_count FROM relationships WHERE project_id = '00000000-0000-0000-0020-000000000021';
+    SELECT COUNT(*) INTO glossary_count FROM glossary_terms WHERE project_id = '00000000-0000-0000-0020-000000000021';
+    SELECT COUNT(*) INTO artifact_count FROM artifact_trackings WHERE project_id = '00000000-0000-0000-0020-000000000021';
     RAISE NOTICE 'OnBrick seed data: % conversations, % messages, % requirements, % specs, % sign-offs, % tasks, % worklogs, % relationships, % glossary terms, % artifacts',
         conv_count, msg_count, req_count, spec_count, signoff_count, task_count, worklog_count, rel_count, glossary_count, artifact_count;
 END $$;

@@ -4,7 +4,13 @@
   import { untrack } from 'svelte';
   import { Icon, IconButton, Button } from '@sddp/ui';
   import type { ComboboxOption } from '@sddp/ui';
-  import { createConfirmation, toast, getTabState, setTabState } from '@sddp/shell';
+  import { createConfirmation, toast, getTabState, setTabState, RouterService } from '@sddp/shell';
+  import {
+    SPEC_UPDATED_EVENT,
+    specImportPath,
+    type SpecUpdatedDetail,
+  } from '../../utils/spec-import';
+  import { specDocPath } from '../../utils/spec-doc-blocks';
   import SpecList from './SpecList.svelte';
   import SpecDetailView from './SpecDetailView.svelte';
   import SpecVersionHistory from '../idioms/SpecVersionHistory.svelte';
@@ -56,6 +62,37 @@
   // Form states (inline instead of modal)
   let formMode = $state<'create' | 'edit' | null>(null);
   let formLoading = $state(false);
+  let importedDuringEdit = $state<SpecUpdatedDetail['spec'] | null>(null);
+
+  // An import applied in its own tab updates the spec shown here.
+  $effect(() => {
+    const onUpdated = (event: Event) => {
+      const { projectId: updatedProject, spec } = (event as CustomEvent<SpecUpdatedDetail>).detail;
+      if (updatedProject !== projectId || storeState?.currentSpec?.id !== spec.id) return;
+      if (formMode === 'edit') importedDuringEdit = spec;
+      else applyImportedSpec(spec);
+    };
+    window.addEventListener(SPEC_UPDATED_EVENT, onUpdated);
+    return () => window.removeEventListener(SPEC_UPDATED_EVENT, onUpdated);
+  });
+  $effect(() => {
+    const imported = importedDuringEdit;
+    if (!imported || formMode === 'edit') return;
+    importedDuringEdit = null;
+    applyImportedSpec(imported);
+  });
+
+  function applyImportedSpec(spec: SpecUpdatedDetail['spec']): void {
+    updateSpecInList(spec.id, {
+      title: spec.title,
+      description: spec.description,
+      decision: spec.decision,
+      version: spec.version,
+      updatedAt: spec.updatedAt,
+    });
+    if (storeState?.currentSpec?.id === spec.id) setCurrentSpec(spec);
+  }
+
   const specService = $derived(createSpecService(tenantId, projectId));
 
   // Reference search state (Combobox)
@@ -225,6 +262,12 @@
 
   async function handleUpdate(data: CreateSpecRequest | UpdateSpecRequest): Promise<void> {
     if (!storeState?.currentSpec) return;
+    if (importedDuringEdit?.id === storeState.currentSpec.id) {
+      toast.error(
+        'This spec changed through an import. Close the form and reopen it to edit the latest version.'
+      );
+      return;
+    }
 
     formLoading = true;
     try {
@@ -599,6 +642,8 @@
           {projectId}
           initialData={{
             code: storeState.currentSpec.code,
+            id: storeState.currentSpec.id,
+            status: storeState.currentSpec.status,
             title: storeState.currentSpec.title,
             description: storeState.currentSpec.description,
             decision: storeState.currentSpec.decision,
@@ -640,6 +685,14 @@
             onRequirementClick={handleRequirementClick}
             onConversationClick={handleConversationClick}
             onDeactivate={handleDeactivateSpec}
+            onDoc={() =>
+              storeState?.currentSpec &&
+              RouterService.navigate(
+                specDocPath(projectId, storeState.currentSpec.id, storeState.currentSpec.version)
+              )}
+            onImport={() =>
+              storeState?.currentSpec &&
+              RouterService.navigate(specImportPath(projectId, storeState.currentSpec.id))}
             onClose={clearCurrentSpec}
           />
         </div>

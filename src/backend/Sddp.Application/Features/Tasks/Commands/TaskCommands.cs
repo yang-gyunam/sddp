@@ -38,15 +38,10 @@ public sealed class CreateTaskCommandHandler : IRequestHandler<CreateTaskCommand
     {
         var taskRepo = _unitOfWork.Repository<TaskItem>();
 
-        GlobalUniqueId? assigneeId = null;
-        if (!string.IsNullOrEmpty(request.Dto.AssigneeId))
-        {
-            if (!GlobalUniqueId.TryParse(request.Dto.AssigneeId, out var parsedAssigneeId))
-            {
-                throw new SddpException("VALIDATION_ERROR", "Invalid assignee ID format");
-            }
-            assigneeId = parsedAssigneeId;
-        }
+        var assigneeId = await TaskReferenceAccess.ResolveAssigneeAsync(_unitOfWork, request.TenantId,
+            request.ProjectId, request.Dto.AssigneeId, null, cancellationToken).ConfigureAwait(false);
+        var categoryId = await TaskReferenceAccess.ResolveCategoryAsync(_unitOfWork, request.TenantId,
+            request.UserId, request.Dto.CategoryId, null, cancellationToken).ConfigureAwait(false);
 
         var task = new TaskItem(
             request.TenantId,
@@ -60,13 +55,8 @@ public sealed class CreateTaskCommandHandler : IRequestHandler<CreateTaskCommand
             request.Dto.DueDate,
             request.Dto.Status ?? TaskItemStatus.ToDo);
 
-        if (!string.IsNullOrEmpty(request.Dto.CategoryId))
-        {
-            if (GlobalUniqueId.TryParse(request.Dto.CategoryId, out var parsedCategoryId))
-            {
-                task.SetCategory(parsedCategoryId);
-            }
-        }
+        if (categoryId.HasValue) task.SetCategory(categoryId);
+        if (request.Dto.AcceptanceCriteria is { Count: > 0 } criteria) task.SetAcceptanceCriteria(criteria);
 
         task.SetCreatedBy(request.UserId);
 
@@ -140,49 +130,33 @@ public sealed class UpdateTaskCommandHandler : IRequestHandler<UpdateTaskCommand
             return null;
         }
 
-        var title = request.Dto.Title ?? task.Title;
-        var description = request.Dto.Description ?? task.Description;
-        var priority = request.Dto.Priority ?? task.Priority;
-        var estimatedHours = request.Dto.EstimatedHours ?? task.EstimatedHours;
+        // PostgreSQL stores microseconds, while an immediate save response can still contain 100 ns ticks.
+        if (request.Dto.ExpectedUpdatedAt is { } expected
+            && expected.UtcTicks / TimeSpan.TicksPerMicrosecond
+                != task.UpdatedAt.ToDateTimeOffset().UtcTicks / TimeSpan.TicksPerMicrosecond)
+        {
+            throw new ConflictException("The task changed after you opened it. Reload the task.");
+        }
 
-        // Used to detect assignee changes
         var previousAssigneeId = task.AssigneeId;
+        var newAssigneeId = await TaskReferenceAccess.ResolveAssigneeAsync(_unitOfWork, request.TenantId,
+            task.ProjectId, request.Dto.AssigneeId, previousAssigneeId, cancellationToken).ConfigureAwait(false);
+        var categoryId = await TaskReferenceAccess.ResolveCategoryAsync(_unitOfWork, request.TenantId,
+            request.UserId, request.Dto.CategoryId, task.CategoryId, cancellationToken).ConfigureAwait(false);
 
-        task.Update(title, description, priority, estimatedHours);
-
-        if (request.Dto.DueDate is not null)
+        task.Update(request.Dto.Title ?? task.Title, request.Dto.Description ?? task.Description,
+            request.Dto.Priority ?? task.Priority, request.Dto.EstimatedHours ?? task.EstimatedHours);
+        if (request.Dto.ClearDueDate || request.Dto.DueDate.HasValue) task.SetDueDate(request.Dto.DueDate);
+        if (newAssigneeId != previousAssigneeId) task.AssignTo(newAssigneeId);
+        if (categoryId != task.CategoryId) task.SetCategory(categoryId);
+        if (request.Dto.AcceptanceCriteria is { } criteria)
         {
-            task.SetDueDate(request.Dto.DueDate);
-        }
-
-        GlobalUniqueId? newAssigneeId = null;
-        if (request.Dto.AssigneeId is not null)
-        {
-            if (string.IsNullOrEmpty(request.Dto.AssigneeId))
-            {
-                task.AssignTo(null);
-            }
-            else if (GlobalUniqueId.TryParse(request.Dto.AssigneeId, out var parsedAssigneeId))
-            {
-                newAssigneeId = parsedAssigneeId;
-                task.AssignTo(parsedAssigneeId);
-            }
-            else
-            {
-                throw new SddpException("UPDATE_ERROR", "Invalid assignee ID format");
-            }
-        }
-
-        if (request.Dto.CategoryId is not null)
-        {
-            if (string.IsNullOrEmpty(request.Dto.CategoryId))
-            {
-                task.SetCategory(null);
-            }
-            else if (GlobalUniqueId.TryParse(request.Dto.CategoryId, out var parsedCategoryId))
-            {
-                task.SetCategory(parsedCategoryId);
-            }
+            var (added, removed) = task.SetAcceptanceCriteria(criteria);
+            var criteriaRepository = _unitOfWork.Repository<TaskAcceptanceCriterion>();
+            foreach (var criterion in added)
+                await criteriaRepository.AddAsync(criterion, cancellationToken).ConfigureAwait(false);
+            foreach (var criterion in removed)
+                await criteriaRepository.DeleteAsync(criterion, cancellationToken).ConfigureAwait(false);
         }
 
         task.SetUpdatedBy(request.UserId);

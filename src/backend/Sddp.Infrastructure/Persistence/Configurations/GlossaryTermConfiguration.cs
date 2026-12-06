@@ -54,6 +54,8 @@ public class GlossaryTermConfiguration : IEntityTypeConfiguration<GlossaryTerm>
 
         // JSON
         builder.Property(g => g.UsageExamples)
+            .UsePropertyAccessMode(PropertyAccessMode.Property)
+            .IsRequired(false)
             .HasColumnName("usage_examples")
             .HasColumnType("jsonb");
 
@@ -66,6 +68,8 @@ public class GlossaryTermConfiguration : IEntityTypeConfiguration<GlossaryTerm>
                     : JsonSerializer.Deserialize<List<Guid>>(json, (JsonSerializerOptions?)null)!
                         .Select(guid => GlobalUniqueId.FromGuid(guid))
                         .ToList())
+            .UsePropertyAccessMode(PropertyAccessMode.Property)
+            .IsRequired(false)
             .HasColumnName("related_term_ids")
             .HasColumnType("jsonb");
 
@@ -144,6 +148,7 @@ public class GlossaryTermConfiguration : IEntityTypeConfiguration<GlossaryTerm>
                 str => SemanticVersion.Parse(str))
             .HasColumnName("version")
             .HasMaxLength(50)
+            .IsConcurrencyToken()
             .IsRequired();
 
         builder.Property(g => g.ValidFrom)
@@ -156,7 +161,8 @@ public class GlossaryTermConfiguration : IEntityTypeConfiguration<GlossaryTerm>
             .HasConversion(
                 ts => ts.HasValue ? ts.Value.ToDateTimeOffset() : (DateTimeOffset?)null,
                 dto => dto.HasValue ? Timestamp.FromDateTimeOffset(dto.Value) : null)
-            .HasColumnName("valid_to");
+            .HasColumnName("valid_to")
+            .IsConcurrencyToken();
 
         // AuditableEntityBase
         builder.Property(g => g.CreatedBy)
@@ -186,7 +192,8 @@ public class GlossaryTermConfiguration : IEntityTypeConfiguration<GlossaryTerm>
             .HasConversion(
                 ts => ts.ToDateTimeOffset(),
                 dto => Timestamp.FromDateTimeOffset(dto))
-            .HasColumnName("updated_at");
+            .HasColumnName("updated_at")
+            .IsConcurrencyToken();
 
         // relationship: SourceSpec
         builder.HasOne<Spec>()

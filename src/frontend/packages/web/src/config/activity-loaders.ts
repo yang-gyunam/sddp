@@ -157,6 +157,12 @@ export const activityComponents = {
   DiagramDetailTab: lazyComponent('DiagramDetailTab', async () =>
     import('@sddp/activities/projects/pages/diagram-detail').then(({ default: page }) => page)
   ),
+  EntityImportPage: lazyComponent('EntityImportPage', async () =>
+    import('@sddp/activities/projects/pages/entity-import').then(({ default: page }) => page)
+  ),
+  EntityDocPage: lazyComponent('EntityDocPage', async () =>
+    import('@sddp/activities/projects/pages/entity-doc').then(({ default: page }) => page)
+  ),
   ProjectArtifactsPage: lazyComponent('ProjectArtifactsPage', async () =>
     import('@sddp/activities/projects/pages/artifacts').then(({ default: page }) => page)
   ),

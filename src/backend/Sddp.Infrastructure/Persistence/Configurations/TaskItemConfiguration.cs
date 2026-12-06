@@ -124,7 +124,8 @@ public class TaskItemConfiguration : IEntityTypeConfiguration<TaskItem>
             .HasConversion(
                 ts => ts.ToDateTimeOffset(),
                 dto => Timestamp.FromDateTimeOffset(dto))
-            .HasColumnName("updated_at");
+            .HasColumnName("updated_at")
+            .IsConcurrencyToken();
 
         // relationship
         builder.HasMany(t => t.AcceptanceCriteria)

@@ -1,9 +1,23 @@
 <!-- Section: TaskFormPanel — Tasks > My Tasks/Category/Backlog, Projects > Tasks -->
 <script lang="ts">
-  import { Button, Icon, IconButton, Input, Combobox, Textarea } from '@sddp/ui';
+  import { Button, Icon, IconButton, Input, Combobox, Select, Textarea } from '@sddp/ui';
   import type { ComboboxOption } from '@sddp/ui';
-  import type { Task, TaskStatus, TaskPriority } from '../../types';
+  import { createConfirmation } from '@sddp/shell';
+  import { getAuthState } from '@sddp/shell/auth';
+  import type { Task, TaskStatus, TaskPriority, TaskCategory } from '../../types';
   import { TASK_STATUS_STYLES, TASK_PRIORITY_STYLES } from '../../types';
+  import ContentYamlTools from '../../../shared/content/ContentYamlTools.svelte';
+  import {
+    contentFileName,
+    downloadText,
+    type ContentBody,
+  } from '../../../shared/content/content-import';
+  import { decodeTaskContent, encodeTaskContent, getCategories } from '../../services/TaskService';
+  import {
+    taskContent,
+    taskContentDiagnostics,
+    type ProjectTaskFormFields,
+  } from '../../utils/task-yaml-form';
 
   interface Props {
     task?: Task | null;
@@ -11,9 +25,10 @@
     projectId?: string;
     projectName?: string;
     defaultStatus?: TaskStatus;
+    defaultCategoryId?: string;
     allowBacklogStatus?: boolean;
     memberCandidates?: ComboboxOption[];
-    onSave?: (data: TaskFormData) => void;
+    onSave?: (data: TaskFormData) => void | Promise<void>;
     onCancel?: () => void;
     class?: string;
   }
@@ -26,6 +41,7 @@
     assigneeId: string;
     estimatedHours: number;
     projectId?: string;
+    projectFields?: ProjectTaskFormFields;
   }
 
   let {
@@ -34,6 +50,7 @@
     projectId = '',
     projectName = '',
     defaultStatus = 'ToDo',
+    defaultCategoryId = '',
     allowBacklogStatus = false,
     memberCandidates = [],
     onSave,
@@ -54,6 +71,51 @@
   let priority = $state<TaskPriority>('Medium');
   let assigneeId = $state('');
   let estimatedHours = $state(0);
+  let dueDate = $state('');
+  let categoryId = $state('');
+  let acceptanceCriteria = $state<string[]>([]);
+  let categories = $state<TaskCategory[]>([]);
+  let categoryError = $state('');
+  let saving = $state(false);
+  const tenantId = $derived(getAuthState().user?.tenantId ?? '');
+  const formProjectId = $derived(task?.projectId || projectId);
+  const projectForm = $derived(!!formProjectId);
+  const currentAssigneeOptions = $derived(
+    assigneeId && !memberCandidates.some((option) => option.value === assigneeId)
+      ? [
+          ...memberCandidates,
+          {
+            value: assigneeId,
+            label:
+              task?.assignee?.id === assigneeId ? (task.assignee.name ?? assigneeId) : assigneeId,
+          },
+        ]
+      : memberCandidates
+  );
+  const categoryOptions = $derived([
+    { value: '', label: 'None' },
+    ...categories.map((category) => ({ value: category.id, label: category.name })),
+    ...(categoryId && !categories.some((category) => category.id === categoryId)
+      ? [{ value: categoryId, label: categoryId }]
+      : []),
+  ]);
+
+  $effect(() => {
+    if (!tenantId || !formProjectId) return;
+    let current = true;
+    categories = [];
+    categoryError = '';
+    getCategories(tenantId)
+      .then((loaded) => {
+        if (current) categories = loaded;
+      })
+      .catch(() => {
+        if (current) categoryError = 'Task categories could not be loaded.';
+      });
+    return () => {
+      current = false;
+    };
+  });
 
   const statusOptions = $derived.by(() => {
     const base = ['ToDo', 'InProgress', 'Done'] as const;
@@ -74,6 +136,9 @@
       priority = task.priority;
       assigneeId = task.assignee?.id ?? '';
       estimatedHours = task.estimatedHours;
+      dueDate = task.dueDate ?? '';
+      categoryId = task.categoryId ?? '';
+      acceptanceCriteria = task.acceptanceCriteria.map((criterion) => criterion.description);
     } else {
       title = '';
       description = '';
@@ -81,23 +146,102 @@
       priority = 'Medium';
       assigneeId = '';
       estimatedHours = 0;
+      dueDate = '';
+      categoryId = defaultCategoryId;
+      acceptanceCriteria = [];
     }
   });
 
-  const isValid = $derived(title.trim().length > 0);
+  const hoursText = $derived(String(estimatedHours ?? 0));
+  const hoursValid = $derived(/^(?:0|[1-9][0-9]{0,7})(?:\.[0-9]{1,2})?$/.test(hoursText));
+  const isValid = $derived(
+    title.trim().length > 0 && (!projectForm || (Array.from(title).length <= 500 && hoursValid))
+  );
 
-  function handleSubmit() {
-    if (!isValid) return;
+  const yamlScope = () => `${tenantId}/${formProjectId}/${mode}/${task?.id ?? ''}`;
+  const { confirmAction } = createConfirmation(yamlScope);
 
-    onSave?.({
-      title: title.trim(),
-      description: description.trim(),
-      status,
-      priority,
-      assigneeId,
-      estimatedHours,
-      projectId: task?.projectId || projectId || undefined,
-    });
+  async function fillYaml(body: ContentBody): Promise<string[] | null> {
+    const scope = yamlScope();
+    const decoded = await decodeTaskContent(tenantId, formProjectId, 'yaml', body);
+    if (scope !== yamlScope() || saving) return null;
+    if (
+      (title ||
+        description ||
+        assigneeId ||
+        categoryId ||
+        dueDate ||
+        estimatedHours ||
+        acceptanceCriteria.length ||
+        priority !== 'Medium') &&
+      !(await confirmAction('Replace the values in this form with the YAML content?', {
+        title: 'Fill form from YAML',
+        confirmLabel: 'Replace values',
+      }))
+    )
+      return null;
+    if (scope !== yamlScope() || saving) return null;
+    const fields = decoded.content.fields;
+    title = fields.title;
+    description = fields.description;
+    priority = fields.priority;
+    assigneeId = fields.assigneeId.toLowerCase();
+    categoryId = fields.categoryId.toLowerCase();
+    estimatedHours = Number(fields.estimatedHours);
+    dueDate = fields.dueDate;
+    acceptanceCriteria = [...fields.acceptanceCriteria];
+    return taskContentDiagnostics(decoded, task ?? undefined);
+  }
+
+  async function exportYaml(): Promise<void> {
+    const scope = yamlScope();
+    const content = taskContent(
+      {
+        title,
+        description,
+        priority,
+        assigneeId,
+        estimatedHours: hoursText,
+        dueDate,
+        categoryId,
+        acceptanceCriteria,
+      },
+      task ?? undefined
+    );
+    const { text } = await encodeTaskContent(tenantId, formProjectId, 'yaml', content);
+    if (scope === yamlScope())
+      downloadText(
+        text,
+        contentFileName(task ? `Task #${task.id.slice(-4)}` : title || 'new-task', 'task', 'yaml'),
+        'yaml'
+      );
+  }
+
+  async function handleSubmit() {
+    if (!isValid || saving) return;
+
+    saving = true;
+    try {
+      await onSave?.({
+        title: projectForm ? title : title.trim(),
+        description: projectForm ? description : description.trim(),
+        status,
+        priority,
+        assigneeId,
+        estimatedHours: estimatedHours ?? 0,
+        projectId: formProjectId || undefined,
+        projectFields: projectForm
+          ? {
+              dueDate,
+              categoryId,
+              acceptanceCriteria: [...acceptanceCriteria],
+              expectedUpdatedAt: task?.updatedAt,
+            }
+          : undefined,
+      });
+    } finally {
+      saving = false;
+    }
   }
 
   function handleKeydown(event: KeyboardEvent) {
@@ -132,7 +276,7 @@
         size="sm"
         title={mode === 'create' ? 'Create' : 'Save'}
         onclick={handleSubmit}
-        disabled={!isValid}
+        disabled={!isValid || saving}
       />
       <IconButton icon="x" variant="ghost" size="sm" title="Cancel" onclick={() => onCancel?.()} />
     </div>
@@ -140,6 +284,15 @@
 
   <!-- Form -->
   <div class="flex-1 overflow-y-auto p-3 space-y-3">
+    {#if tenantId && projectForm}
+      <ContentYamlTools
+        label="Task YAML"
+        testId="task-yaml-tools"
+        disabled={saving}
+        onFill={fillYaml}
+        onExport={exportYaml}
+      />
+    {/if}
     <!-- Title -->
     <div>
       <label
@@ -203,7 +356,7 @@
         Priority
       </span>
       <div class="flex flex-wrap gap-2">
-        {#each ['High', 'Medium', 'Low'] as const as p (p)}
+        {#each ['Urgent', 'High', 'Medium', 'Low'] as const as p (p)}
           {@const style = TASK_PRIORITY_STYLES[p]}
           <Button
             variant="unstyled"
@@ -225,7 +378,7 @@
       <Combobox
         label="Assignee"
         id={assigneeFieldId}
-        options={memberCandidates}
+        options={currentAssigneeOptions}
         bind:value={assigneeId}
         placeholder="Search by name..."
         hint="Person responsible for this task"
@@ -246,11 +399,48 @@
           id={estimatedHoursId}
           bind:value={estimatedHours}
           min="0"
-          step="0.5"
+          step={projectForm ? '0.01' : '0.5'}
+          error={projectForm && !hoursValid
+            ? 'Enter hours with up to two decimal places.'
+            : undefined}
           class="w-24"
         />
         <span class="text-sm text-[var(--color-text-tertiary)]">hours</span>
       </div>
     </div>
+    {#if projectForm}
+      <Input type="date" label="Due Date" bind:value={dueDate} />
+      <Select
+        label="Category"
+        placeholder=""
+        options={categoryOptions}
+        bind:value={categoryId}
+        error={categoryError || undefined}
+      />
+      <div class="space-y-2">
+        <p class="text-sm font-medium text-[var(--color-text-secondary)]">Acceptance Criteria</p>
+        {#each acceptanceCriteria as _, index (index)}
+          <div class="flex items-start gap-2">
+            <div class="min-w-0 flex-1">
+              <Textarea
+                label={`Criterion ${index + 1}`}
+                rows={2}
+                bind:value={acceptanceCriteria[index]}
+              />
+            </div>
+            <IconButton
+              icon="trash"
+              size="sm"
+              variant="ghost"
+              title={`Remove criterion ${index + 1}`}
+              onclick={() => acceptanceCriteria.splice(index, 1)}
+            />
+          </div>
+        {/each}
+        <Button size="sm" variant="secondary" onclick={() => acceptanceCriteria.push('')}
+          >Add criterion</Button
+        >
+      </div>
+    {/if}
   </div>
 </div>

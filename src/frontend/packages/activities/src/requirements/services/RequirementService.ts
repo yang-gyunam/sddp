@@ -17,6 +17,8 @@ import type {
   UpdateRequirementRequest,
   TransitionStatusRequest,
   LinkConversationRequest,
+  RequirementContentDecodeResult,
+  RequirementContentModel,
 } from '../types';
 import type { FieldAuthor } from '../../shared/types';
 
@@ -201,6 +203,38 @@ export async function getRequirementVersionHistory(
 /**
  * Link a conversation to a requirement
  */
+export type RequirementContentFormat = 'yaml' | 'markdown';
+
+/** Validate requirement content YAML or SDDP Markdown (text or original file bytes) without saving. */
+export async function decodeRequirementContent(
+  tenantId: string,
+  projectId: string,
+  format: RequirementContentFormat,
+  body: { text: string } | { contentBase64: string }
+): Promise<RequirementContentDecodeResult> {
+  return fetchWithAuth<RequirementContentDecodeResult>(`/requirements/${format}/decode`, {
+    method: 'POST',
+    body,
+    tenantId,
+    projectId,
+  });
+}
+
+/** Encode requirement content as canonical YAML or SDDP Markdown without saving. */
+export async function encodeRequirementContent(
+  tenantId: string,
+  projectId: string,
+  format: RequirementContentFormat,
+  content: RequirementContentModel
+): Promise<{ text: string }> {
+  return fetchWithAuth<{ text: string }>(`/requirements/${format}/encode`, {
+    method: 'POST',
+    body: content,
+    tenantId,
+    projectId,
+  });
+}
+
 export async function linkConversation(
   tenantId: string,
   projectId: string,
@@ -221,9 +255,11 @@ export async function linkConversation(
 export async function unlinkConversation(
   tenantId: string,
   projectId: string,
-  requirementId: string
+  requirementId: string,
+  expectedUpdatedAt?: string
 ): Promise<Requirement> {
-  return fetchWithAuth<Requirement>(`/requirements/${requirementId}/link-conversation`, {
+  const query = expectedUpdatedAt ? '?' + new URLSearchParams({ expectedUpdatedAt }) : '';
+  return fetchWithAuth<Requirement>(`/requirements/${requirementId}/link-conversation${query}`, {
     method: 'DELETE',
     tenantId,
     projectId,

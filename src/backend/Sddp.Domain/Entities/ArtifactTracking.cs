@@ -10,6 +10,8 @@ namespace Sddp.Domain.Entities;
 /// </summary>
 public class ArtifactTracking : AuditableEntityBase
 {
+    public const int EntityNameMaxLength = 100;
+
     /// <summary>
     /// Tenant ID
     /// </summary>
@@ -48,7 +50,7 @@ public class ArtifactTracking : AuditableEntityBase
     /// <summary>
     /// Template version
     /// </summary>
-    public string TemplateVersion { get; private set; } = string.Empty;
+    public string? TemplateVersion { get; private set; }
 
     /// <summary>
     /// Artifact category (Code, Database, Other)
@@ -170,6 +172,12 @@ public class ArtifactTracking : AuditableEntityBase
     public void UpdatePath(string artifactPath)
     {
         ArtifactPath = artifactPath;
+        MarkAsModified();
+    }
+
+    public void SetSpec(GlobalUniqueId specId)
+    {
+        SpecId = specId;
         MarkAsModified();
     }
 

@@ -11,11 +11,13 @@
     Globe,
     Layout,
     PlusCircle,
+    Route,
     Search,
     Settings,
     Shield,
     Sliders,
     Terminal,
+    Workflow,
     Zap,
     type IconNode,
   } from 'lucide';
@@ -45,6 +47,8 @@
     UiComponent: Layout,
     Documentation: FileText,
     Configuration: Sliders,
+    Controller: Route,
+    Middleware: Workflow,
   };
   const colors: Record<ArtifactType, { light: string; dark: string }> = {
     Entity: { light: 'var(--color-info-600)', dark: 'var(--color-info-400)' },
@@ -63,6 +67,8 @@
     EntityJson: { light: 'var(--color-yellow-600)', dark: 'var(--color-yellow-400)' },
     UiComponent: { light: 'var(--color-rose-600)', dark: 'var(--color-rose-400)' },
     Documentation: { light: 'var(--color-sky-600)', dark: 'var(--color-sky-400)' },
+    Controller: { light: 'var(--color-info-600)', dark: 'var(--color-info-400)' },
+    Middleware: { light: 'var(--color-teal-600)', dark: 'var(--color-teal-400)' },
     Configuration: { light: 'var(--color-slate-600)', dark: 'var(--color-slate-400)' },
   };
 

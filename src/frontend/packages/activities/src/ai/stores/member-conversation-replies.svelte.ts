@@ -13,10 +13,7 @@ export type MemberReplyReload = (
 ) => Promise<readonly { id: string }[]>;
 
 /** No AI members reply without the edition's implementation. */
-function createNoMemberReplies(
-  _scope: MemberReplyScope,
-  _reload: MemberReplyReload,
-) {
+function createNoMemberReplies(_scope: MemberReplyScope, _reload: MemberReplyReload) {
   return {
     sent: async (_message: Message) => {},
     requestSaved: async (_message: Message) => {},
@@ -35,8 +32,8 @@ function createNoMemberReplies(
     canRetryRequest: false,
     retryRequest: async () => {},
     decorate: (message: Message) => message,
-    status: "",
-    error: "",
+    status: '',
+    error: '',
     canRetryDelivery: false,
     retryDelivery: async () => {},
   };
@@ -48,5 +45,8 @@ export function createMemberConversationReplies(
   scope: MemberReplyScope,
   reload: MemberReplyReload
 ): MemberConversationReplies {
-  return editionSlot('createMemberConversationReplies')?.(scope, reload) ?? createNoMemberReplies(scope, reload);
+  return (
+    editionSlot('createMemberConversationReplies')?.(scope, reload) ??
+    createNoMemberReplies(scope, reload)
+  );
 }

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Sddp.Abstractions.Base;
+using Sddp.Domain.Entities;
 
 namespace Sddp.Infrastructure.Persistence.Interceptors;
 
@@ -33,7 +34,8 @@ public class SoftDeleteInterceptor : SaveChangesInterceptor
 
         foreach (var entry in context.ChangeTracker.Entries<EntityBase>())
         {
-            if (entry.State == EntityState.Deleted)
+            // Task criteria are owned list entries, and their table has no active flag.
+            if (entry.State == EntityState.Deleted && entry.Entity is not TaskAcceptanceCriterion)
             {
                 // delete delete
                 entry.State = EntityState.Modified;

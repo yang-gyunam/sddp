@@ -45,6 +45,7 @@ internal static class TaskMapping
 
         var criterionDtos = (task.AcceptanceCriteria ?? [])
             .OrderBy(c => c.SortOrder)
+            .ThenBy(c => c.Id.ToGuid())
             .Select(c => new TaskAcceptanceCriterionDto(
                 Id: c.Id.ToString(),
                 Description: c.Description,

@@ -1,5 +1,11 @@
 <!-- Activity: Projects > Nav: Glossary (project-{id}-glossary) | Screen ID: PRJ-GLO-001 -->
 <script lang="ts">
+  import DocMenuItem from '../../../shared/doc/DocMenuItem.svelte';
+  import ImportMenuItem from '../../../shared/content/ImportMenuItem.svelte';
+  import {
+    GLOSSARY_UPDATED_EVENT,
+    type GlossaryUpdatedDetail,
+  } from '../../../glossary/utils/glossary-import';
   import { createDetailChat } from '../../../ai/stores/detail-chat.svelte';
   import DetailChatPanel from '../../../ai/components/sections/DetailChatPanel.svelte';
   import DetailChatToggle from '../../../ai/components/idioms/DetailChatToggle.svelte';
@@ -78,6 +84,7 @@
 
   const pageTitle = 'Glossary';
   const pageMeta = $derived(project?.name || projectName || undefined);
+  const tenantId = $derived(getAuthState().user?.tenantId ?? '');
 
   // State
   let allTerms = $state<GlossaryTerm[]>([]);
@@ -97,6 +104,7 @@
   let conflictResult = $state<GlossaryConflictResult | null>(null);
   let conflictLoading = $state(false);
   let editingTerm = $state<GlossaryTermDetail | null>(null);
+  let importedTermWhileEditing = $state<GlossaryTermDetail | null>(null);
   let selectedTermDetail = $state<GlossaryTermDetail | null>(null);
 
   // Spec search for Combobox
@@ -190,7 +198,48 @@
   });
 
   // Selected term (derived)
-  const selectedTerm = $derived(allTerms.find((t) => t.id === selectedTermId) ?? null);
+  const selectedTerm = $derived(
+    allTerms.find((t) => t.id === selectedTermId) ??
+      (viewMode === 'edit' && editingTerm?.id === selectedTermId ? editingTerm : null)
+  );
+
+  $effect(() => {
+    function onGlossaryUpdated(event: Event): void {
+      const update = (event as CustomEvent<GlossaryUpdatedDetail>).detail;
+      if (update.projectId !== projectId || update.term.tenantId !== tenantId) return;
+
+      replaceTermInList(update.previousId, update.term);
+      if (
+        selectedTermId !== update.previousId &&
+        importedTermWhileEditing?.id !== update.previousId
+      )
+        return;
+      if (viewMode === 'edit') {
+        importedTermWhileEditing = update.term;
+        toast.error('A new version was imported. Cancel this edit to open the latest version.');
+        return;
+      }
+      showSavedTerm(update.term);
+    }
+    window.addEventListener(GLOSSARY_UPDATED_EVENT, onGlossaryUpdated);
+    return () => window.removeEventListener(GLOSSARY_UPDATED_EVENT, onGlossaryUpdated);
+  });
+
+  function replaceTermInList(previousId: string, detail: GlossaryTermDetail): void {
+    const alreadyListed = allTerms.some((term) => term.id === detail.id);
+    allTerms = alreadyListed
+      ? allTerms.filter((term) => term.id !== previousId || term.id === detail.id)
+      : allTerms.map((term) => (term.id === previousId ? toGlossaryListItem(detail) : term));
+  }
+
+  function showSavedTerm(detail: GlossaryTermDetail): void {
+    selectedTermId = detail.id;
+    selectedTermDetail = detail;
+    viewMode = 'detail';
+    editingTerm = null;
+    importedTermWhileEditing = null;
+    loadVersionHistory(detail.id);
+  }
 
   // Filtered terms
   const filteredTerms = $derived.by(() => {
@@ -372,6 +421,7 @@
   }
 
   async function handleSelectTermById(termId: string) {
+    importedTermWhileEditing = null;
     selectedTermId = termId;
     viewMode = 'detail';
     editingTerm = null;
@@ -476,6 +526,7 @@
   }
 
   function handleCloseTerm() {
+    importedTermWhileEditing = null;
     selectedTermId = null;
     selectedTermDetail = null;
     viewMode = 'detail';
@@ -487,6 +538,7 @@
   }
 
   function handleCreateTerm() {
+    importedTermWhileEditing = null;
     selectedTermId = null;
     selectedTermDetail = null;
     viewMode = 'create';
@@ -625,6 +677,9 @@
   }
 
   function handleCancelForm(): void {
+    if (importedTermWhileEditing) {
+      showSavedTerm(importedTermWhileEditing);
+    }
     viewMode = 'detail';
     editingTerm = null;
     conflictResult = null;
@@ -655,7 +710,7 @@
   async function handleUpdateTermSubmit(
     data: CreateGlossaryTermRequest | UpdateGlossaryTermRequest
   ): Promise<void> {
-    if (!selectedTerm) return;
+    if (!selectedTerm || importedTermWhileEditing) return;
     formLoading = true;
     const previousTermId = selectedTerm.id;
     try {
@@ -664,14 +719,8 @@
       if (!tenantId) return;
       const { term: _term, ...updateData } = data as CreateGlossaryTermRequest;
       const detail = await updateTerm(tenantId, projectId, previousTermId, updateData);
-      const listItem = toGlossaryListItem(detail);
-      // SCD Type 6: ID may change (new version row), use old ID to find and replace
-      allTerms = allTerms.map((t) => (t.id === previousTermId ? listItem : t));
-      selectedTermDetail = detail;
-      selectedTermId = detail.id;
-      viewMode = 'detail';
-      editingTerm = null;
-      loadVersionHistory(detail.id);
+      replaceTermInList(previousTermId, detail);
+      showSavedTerm(detail);
     } catch (err) {
       console.error('Failed to update term:', err);
       toast.error(err instanceof Error ? err.message : 'Failed to update term');
@@ -1009,7 +1058,7 @@
                     (
                       document.getElementById('glossary-form') as HTMLFormElement | null
                     )?.requestSubmit()}
-                  disabled={formLoading}
+                  disabled={formLoading || !!importedTermWhileEditing}
                 />
                 <IconButton
                   icon="x"
@@ -1040,20 +1089,30 @@
                 {#if detailChat.visible}
                   <DetailChatToggle open={detailChat.open} onclick={detailChat.toggle} />
                 {/if}
-                {#if selectedTerm.status === 'Draft' || selectedTerm.status === 'Active'}
-                  <Dropdown position="bottom-right">
-                    {#snippet trigger({ toggle, open })}
-                      <IconButton
-                        onclick={toggle}
-                        ariaHasPopup
-                        ariaExpanded={open}
-                        icon="more-vertical"
-                        variant="ghost"
-                        size="sm"
-                        title="More actions"
-                      />
-                    {/snippet}
-                    <div class="py-1 min-w-[160px]">
+                <Dropdown position="bottom-right">
+                  {#snippet trigger({ toggle, open })}
+                    <IconButton
+                      onclick={toggle}
+                      ariaHasPopup
+                      ariaExpanded={open}
+                      icon="more-vertical"
+                      variant="ghost"
+                      size="sm"
+                      title="More actions"
+                    />
+                  {/snippet}
+                  <div class="py-1 min-w-[160px]">
+                    <DocMenuItem
+                      {projectId}
+                      kind="glossary"
+                      id={selectedTerm.id}
+                      version={selectedTerm.version}
+                    />
+                    {#if selectedTerm.status === 'Draft' && !selectedTermDetail?.validTo}
+                      <ImportMenuItem {projectId} kind="glossary" id={selectedTerm.id} />
+                    {/if}
+                    {#if selectedTerm.status === 'Draft' || selectedTerm.status === 'Active'}
+                      <div class="my-1 border-t border-[var(--color-border-secondary)]"></div>
                       {#if selectedTerm.status === 'Draft'}
                         <Button
                           variant="unstyled"
@@ -1072,9 +1131,9 @@
                           Deprecate
                         </Button>
                       {/if}
-                    </div>
-                  </Dropdown>
-                {/if}
+                    {/if}
+                  </div>
+                </Dropdown>
                 <IconButton
                   icon="x"
                   variant="ghost"
@@ -1095,6 +1154,8 @@
         {#if viewMode === 'create'}
           <div class="flex-1 min-h-0 overflow-y-auto p-4">
             <GlossaryForm
+              {tenantId}
+              {projectId}
               loading={formLoading}
               {conflictLoading}
               {conflictResult}
@@ -1115,6 +1176,8 @@
         {:else if viewMode === 'edit' && selectedTerm}
           <div class="flex-1 min-h-0 overflow-y-auto p-4">
             <GlossaryForm
+              {tenantId}
+              {projectId}
               term={editingTerm ?? buildGlossaryDetail(selectedTerm)}
               loading={formLoading}
               {conflictLoading}

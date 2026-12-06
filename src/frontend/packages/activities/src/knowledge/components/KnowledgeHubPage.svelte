@@ -1,17 +1,24 @@
 <!-- Activity: Projects > Knowledge | Screen ID: PRJ-KNW-001 -->
 <script lang="ts">
+  import DocMenuItem from '../../shared/doc/DocMenuItem.svelte';
+  import ImportMenuItem from '../../shared/content/ImportMenuItem.svelte';
+  import ContentYamlTools from '../../shared/content/ContentYamlTools.svelte';
+  import {
+    contentFileName,
+    downloadText,
+    type ContentBody,
+  } from '../../shared/content/content-import';
   import ProjectListLayout from '../../shared/components/sections/ProjectListLayout.svelte';
   import { useDetailRoute } from '../../projects/routing/useDetailRoute.svelte';
   import { onMount, tick } from 'svelte';
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-  import { generateHTML, mergeAttributes, Node, type Editor, type JSONContent } from '@tiptap/core';
+  import type { Editor, JSONContent } from '@tiptap/core';
   import ReadAloudButton from '../../shared/components/idioms/ReadAloudButton.svelte';
   import { readableHtml } from '../../shared/utils/read-aloud-text';
-  import StarterKit from '@tiptap/starter-kit';
-  import { Table } from '@tiptap/extension-table';
-  import { TableRow } from '@tiptap/extension-table-row';
-  import { TableCell } from '@tiptap/extension-table-cell';
-  import { TableHeader } from '@tiptap/extension-table-header';
+  import { knowledgeContentToHtml, knowledgeEntityMention } from '../utils/knowledge-render';
+  import { knowledgeContent, knowledgeContentDiagnostics } from '../utils/knowledge-yaml-form';
+  import { KNOWLEDGE_UPDATED_EVENT } from '../utils/knowledge-import';
+  import type { KnowledgeContentFields } from '../types/knowledge-content';
   import { Badge, Button, CardGrid, Icon, IconButton, Input, Select, Spinner } from '@sddp/ui';
   import {
     createConfirmation,
@@ -33,12 +40,15 @@
   import DetailChatPanel from '../../ai/components/sections/DetailChatPanel.svelte';
   import { createDetailChat } from '../../ai/stores/detail-chat.svelte';
   import DetailTitle from '../../shared/components/idioms/DetailTitle.svelte';
+  import TiptapEditor from '../../shared/components/controls/TiptapEditor.svelte';
   import { StatCard } from '../../shared/components/idioms';
   import { ApiRequestError } from '../../shared/api/fetchWithAuth';
   import type { ProjectDetail } from '../../projects/types';
   import {
     archiveKnowledgePage,
     createKnowledgePage,
+    decodeKnowledgeContent,
+    encodeKnowledgeContent,
     getKnowledgePage,
     getKnowledgeTree,
     getKnowledgeVersion,
@@ -100,51 +110,7 @@
 
   const instanceId = $props.id();
 
-  const entityMention = Node.create({
-    name: 'sddpEntityMention',
-    group: 'inline',
-    inline: true,
-    atom: true,
-    addAttributes() {
-      return {
-        entityType: {
-          default: 'Spec',
-          parseHTML: (element) => element.getAttribute('data-sddp-entity-type') ?? 'Spec',
-          renderHTML: (attributes) => ({
-            'data-sddp-entity-type': attributes.entityType,
-          }),
-        },
-        entityId: {
-          default: '',
-          parseHTML: (element) => element.getAttribute('data-sddp-entity-id') ?? '',
-          renderHTML: (attributes) => ({
-            'data-sddp-entity-id': attributes.entityId,
-          }),
-        },
-      };
-    },
-    parseHTML() {
-      return [{ tag: 'span[data-sddp-entity-id]' }];
-    },
-    renderHTML({ HTMLAttributes }) {
-      return [
-        'span',
-        mergeAttributes(HTMLAttributes, {
-          class: 'sddp-entity-mention',
-        }),
-        `@${HTMLAttributes.entityType}`,
-      ];
-    },
-  });
-
-  const renderingExtensions = [
-    StarterKit.configure({ heading: { levels: [1, 2, 3] } }),
-    Table.configure({ resizable: true }),
-    TableRow,
-    TableCell,
-    TableHeader,
-    entityMention,
-  ];
+  const entityMention = knowledgeEntityMention;
 
   const templateOptions = [
     { value: 'blank', label: 'Blank page' },
@@ -170,12 +136,14 @@
   let pageRequestGeneration = 0;
   let searchRequestGeneration = 0;
   let historyRequestGeneration = 0;
+  let yamlGeneration = 0;
 
   let workspaceState = $state(createKnowledgeWorkspaceState());
   let editorDirty = $state(false);
   let editTitle = $state('');
   let editSlug = $state('');
   let editTags = $state('');
+  let editTagValues = $state<string[]>([]);
   let changeSummary = $state('');
   let savedChangeSummary = $state('');
   let editorHtml = $state('');
@@ -192,6 +160,9 @@
   let createBasicExpanded = $state(true);
   let createParentId = $state('__root__');
   let createTemplate = $state<KnowledgeTemplate>('blank');
+  let createImported = $state<KnowledgeContentFields | null>(null);
+  let createSlug = $state('');
+  let createTags = $state('');
 
   let moving = $state(false);
   let moveParentId = $state('__root__');
@@ -217,7 +188,8 @@
     selectedPage !== null &&
       (editTitle !== selectedPage.title ||
         editSlug !== selectedPage.slug ||
-        JSON.stringify(parseTags(editTags)) !== JSON.stringify(selectedPage.tags) ||
+        JSON.stringify(tagsForSave(editTags, editTagValues)) !==
+          JSON.stringify(selectedPage.tags) ||
         changeSummary.trim().length > 0)
   );
   const dirty = $derived(editing && (editorDirty || metadataDirty));
@@ -355,6 +327,17 @@
     };
     window.addEventListener('blur', rememberBlur);
     window.addEventListener('focus', refreshCapabilities);
+    const onImported = (event: Event) => {
+      const page = (event as CustomEvent<KnowledgePage>).detail;
+      if (readOnly || page.projectId !== projectId || page.tenantId !== capabilityIdentity.tenantId)
+        return;
+      if (editing && page.id === selectedPage?.id) {
+        toast.info('This Knowledge page changed in another tab. Saving will check the revision.');
+      } else if (!editing && !creating) {
+        void loadTree();
+      }
+    };
+    window.addEventListener(KNOWLEDGE_UPDATED_EVENT, onImported);
     const restored = readOnly ? null : restoreTabState();
     void loadTree(linkedPageId ?? restored?.selectedPageId ?? undefined).then(async () => {
       if (readOnly && referenceRevision && selectedPage?.id === linkedPageId) {
@@ -365,7 +348,7 @@
 
     // The shell asks before it closes this tab; unsaved work answers for itself.
     const unregisterCloseGuard = registerTabCloseGuard(tabStateKey, {
-      isDirty: () => dirty || (creating && createTitle.trim().length > 0),
+      isDirty: () => dirty || (creating && (createTitle.trim().length > 0 || !!createImported)),
       describe: () => (creating ? 'New Knowledge page' : (selectedPage?.title ?? 'Knowledge')),
       save: () => (creating ? createPage() : savePage()),
     });
@@ -374,6 +357,7 @@
       unsubscribeAuth();
       window.removeEventListener('blur', rememberBlur);
       window.removeEventListener('focus', refreshCapabilities);
+      window.removeEventListener(KNOWLEDGE_UPDATED_EVENT, onImported);
       capabilities.clear();
       unregisterCloseGuard();
       if (searchTimer) clearTimeout(searchTimer);
@@ -401,6 +385,9 @@
       createTitle = createDraft?.title ?? '';
       createParentId = createDraft?.parentId ?? '__root__';
       createTemplate = createDraft?.template ?? 'blank';
+      createImported = createDraft?.imported ?? null;
+      createSlug = createImported?.slug ?? '';
+      createTags = createImported?.tags.join(', ') ?? '';
       workspaceState = {
         primary: { kind: 'create' },
         history: { kind: 'closed' },
@@ -429,6 +416,7 @@
             title: editTitle,
             slug: editSlug,
             tags: editTags,
+            tagValues: editTagValues,
             changeSummary,
             content: editorJson,
           }
@@ -441,7 +429,12 @@
       statusFilter,
       draft: liveDraft ?? parked,
       createDraft: creating
-        ? { title: createTitle, parentId: createParentId, template: createTemplate }
+        ? {
+            title: createTitle,
+            parentId: createParentId,
+            template: createTemplate,
+            ...(createImported ? { imported: currentCreateFields() } : {}),
+          }
         : null,
     });
   });
@@ -465,6 +458,7 @@
     editTitle = draft.title;
     editSlug = draft.slug;
     editTags = draft.tags;
+    editTagValues = draft.tagValues ?? parseTags(draft.tags);
     changeSummary = draft.changeSummary;
     editorJson = draft.content;
     editorHtml = localHtml;
@@ -538,8 +532,99 @@
       .filter(Boolean);
   }
 
+  function tagsForSave(value: string, exact: string[]): string[] {
+    return value === exact.join(', ') ? [...exact] : parseTags(value);
+  }
+
+  function currentCreateFields(): KnowledgeContentFields {
+    return {
+      title: createTitle,
+      slug: createSlug,
+      tags: tagsForSave(createTags, createImported?.tags ?? []),
+      content: createImported?.content ?? { type: 'doc', content: [] },
+    };
+  }
+
+  function resetCreateYaml(): void {
+    createImported = null;
+    createSlug = '';
+    createTags = '';
+  }
+
+  function yamlScope(): string {
+    return JSON.stringify([
+      capabilityIdentity.tenantId,
+      capabilityIdentity.userId,
+      projectId,
+      pageRequestGeneration,
+      yamlGeneration,
+      creating,
+      editing,
+      selectedPage?.id,
+      selectedPage?.revision,
+    ]);
+  }
+
+  async function fillYaml(body: ContentBody): Promise<string[] | null> {
+    const scope = yamlScope();
+    const decoded = await decodeKnowledgeContent(
+      capabilityIdentity.tenantId,
+      projectId,
+      'yaml',
+      body
+    );
+    if (scope !== yamlScope() || saving || (creating ? !canCreate : !editing || !canUpdate))
+      return null;
+    if (
+      (editing || createTitle.trim() || createImported || createTemplate !== 'blank') &&
+      !(await confirmAction('Replace the Knowledge form with the YAML content?', {
+        title: 'Fill form from YAML',
+        confirmLabel: 'Replace values',
+      }))
+    )
+      return null;
+    if (scope !== yamlScope() || saving || (creating ? !canCreate : !canUpdate)) return null;
+
+    const fields = decoded.content.fields;
+    if (creating) {
+      createImported = fields;
+      createTitle = fields.title;
+      createSlug = fields.slug;
+      createTags = fields.tags.join(', ');
+    } else {
+      editTitle = fields.title;
+      editSlug = fields.slug;
+      editTagValues = fields.tags;
+      editTags = fields.tags.join(', ');
+      editorJson = fields.content;
+      editorHtml = contentToHtml(fields.content);
+      editorDirty = true;
+    }
+    return knowledgeContentDiagnostics(decoded, selectedPage);
+  }
+
+  async function exportYaml(): Promise<void> {
+    const scope = yamlScope();
+    const fields = creating
+      ? currentCreateFields()
+      : {
+          title: editTitle,
+          slug: editSlug,
+          tags: tagsForSave(editTags, editTagValues),
+          content: editorJson,
+        };
+    const { text } = await encodeKnowledgeContent(
+      capabilityIdentity.tenantId,
+      projectId,
+      'yaml',
+      knowledgeContent(fields, selectedPage)
+    );
+    if (scope === yamlScope())
+      downloadText(text, contentFileName(fields.slug || fields.title, 'knowledge', 'yaml'), 'yaml');
+  }
+
   function contentToHtml(content: JSONContent): string {
-    return generateHTML(content, renderingExtensions);
+    return knowledgeContentToHtml(content);
   }
 
   function statusVariant(status: KnowledgePageStatus): 'success' | 'warning' | 'secondary' {
@@ -613,6 +698,7 @@
       editTitle = page.title;
       editSlug = page.slug;
       editTags = page.tags.join(', ');
+      editTagValues = page.tags;
       changeSummary = '';
       editorJson = page.content;
       editorHtml = contentToHtml(page.content);
@@ -686,6 +772,7 @@
     createTitle = '';
     createBasicExpanded = true;
     createTemplate = 'blank';
+    resetCreateYaml();
     selectedPage = null;
     workspaceState = {
       primary: { kind: 'create' },
@@ -698,10 +785,12 @@
   }
 
   function cancelCreatePage(): void {
+    yamlGeneration++;
     workspaceState = createKnowledgeWorkspaceState();
     createTitle = '';
     createParentId = '__root__';
     createTemplate = 'blank';
+    resetCreateYaml();
   }
 
   async function closePage(): Promise<void> {
@@ -724,6 +813,7 @@
 
   function beginEdit(): void {
     if (!canUpdate || !selectedPage || selectedPage.status === 'Archived') return;
+    yamlGeneration++;
     const previousFocus = document.activeElement;
     workspaceState = {
       ...workspaceState,
@@ -759,6 +849,7 @@
     editTitle = selectedPage.title;
     editSlug = selectedPage.slug;
     editTags = selectedPage.tags.join(', ');
+    editTagValues = selectedPage.tags;
     editorJson = selectedPage.content;
     editorHtml = contentToHtml(selectedPage.content);
     changeSummary = '';
@@ -784,14 +875,15 @@
       const updated = await updateKnowledgePage(projectId, selectedPage.id, selectedPage.revision, {
         title: editTitle,
         slug: editSlug,
-        content: editorRef?.getJSON() ?? editorJson,
-        tags: parseTags(editTags),
+        content: editorJson,
+        tags: tagsForSave(editTags, editTagValues),
         changeSummary: changeSummary.trim() || null,
       });
       selectedPage = updated;
       editTitle = updated.title;
       editSlug = updated.slug;
       editTags = updated.tags.join(', ');
+      editTagValues = updated.tags;
       changeSummary = '';
       workspaceState = {
         ...workspaceState,
@@ -822,7 +914,7 @@
     const requestGeneration = ++pageRequestGeneration;
     const requestedProjectId = projectId;
     const requestedPageId = selectedPage!.id;
-    const localHtml = contentToHtml(editorRef?.getJSON() ?? editorJson);
+    const localHtml = contentToHtml(editorJson);
     try {
       const serverPage = await getKnowledgePage(requestedProjectId, requestedPageId, false);
       if (
@@ -870,6 +962,7 @@
     editTitle = conflict.serverPage.title;
     editSlug = conflict.serverPage.slug;
     editTags = conflict.serverPage.tags.join(', ');
+    editTagValues = conflict.serverPage.tags;
     editorJson = conflict.serverPage.content;
     editorHtml = conflict.serverHtml;
     changeSummary = '';
@@ -893,14 +986,17 @@
     saving = true;
     error = null;
     try {
+      const fields = createImported
+        ? currentCreateFields()
+        : { title: createTitle.trim(), template: createTemplate };
       const page = await createKnowledgePage(projectId, {
-        title: createTitle.trim(),
+        ...fields,
         parentId: createParentId === '__root__' ? null : createParentId,
-        template: createTemplate,
       });
       createTitle = '';
       createParentId = '__root__';
       createTemplate = 'blank';
+      resetCreateYaml();
       await loadTree(page.id);
       beginEdit();
       toast.success('Draft page created');
@@ -1307,6 +1403,14 @@
                     />
                   {/snippet}
                   <div class="min-w-[180px] py-1">
+                    <DocMenuItem
+                      {projectId}
+                      kind="knowledge"
+                      id={selectedPage!.id}
+                      version={selectedPage!.revision}
+                    />
+                    <ImportMenuItem {projectId} kind="knowledge" id={selectedPage!.id} />
+                    <div class="my-1 border-t border-[var(--color-border-secondary)]"></div>
                     {#if (selectedPage!.status === 'Draft' && canPublish) || (selectedPage!.status === 'Archived' && canArchive)}
                       <div
                         class="px-3 py-1 text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]"
@@ -1394,6 +1498,13 @@
         {:else if creating}
           <div class="flex-1 min-h-0 overflow-y-auto p-4">
             <div class="space-y-5">
+              <ContentYamlTools
+                label="Knowledge YAML"
+                testId="knowledge-create-yaml"
+                disabled={saving || !canCreate}
+                onFill={fillYaml}
+                onExport={createImported || createTemplate === 'blank' ? exportYaml : undefined}
+              />
               <CollapsibleGroup
                 title="Basic Information"
                 variant="plain"
@@ -1418,19 +1529,47 @@
                       options={createParentOptions}
                       label="Parent"
                     />
-                    <Select
-                      bind:value={createTemplate}
-                      options={templateOptions}
-                      label="Template"
-                    />
+                    {#if createImported}
+                      <Input label="Slug" bind:value={createSlug} maxlength={200} />
+                      <Input label="Tags" bind:value={createTags} hint="Comma-separated" />
+                      <Button variant="secondary" size="sm" onclick={resetCreateYaml}>
+                        Use a template instead
+                      </Button>
+                    {:else}
+                      <Select
+                        bind:value={createTemplate}
+                        options={templateOptions}
+                        label="Template"
+                      />
+                    {/if}
                   </div>
                 </div>
               </CollapsibleGroup>
+              {#if createImported}
+                <TiptapEditor
+                  content={contentToHtml(createImported.content)}
+                  editable={false}
+                  extensions={[entityMention]}
+                  ariaLabel="Initial Knowledge page content"
+                  class="min-h-32"
+                />
+              {/if}
             </div>
           </div>
         {:else if selectedPage}
           <article class="flex-1 min-h-0 overflow-y-auto">
             <div class="p-4">
+              {#if editing}
+                <div class="mb-4">
+                  <ContentYamlTools
+                    label="Knowledge YAML"
+                    testId="knowledge-edit-yaml"
+                    disabled={saving || !canUpdate}
+                    onFill={fillYaml}
+                    onExport={exportYaml}
+                  />
+                </div>
+              {/if}
               {#if workspaceState.conflict.kind === 'active'}
                 <KnowledgeConflictSection
                   conflict={workspaceState.conflict}

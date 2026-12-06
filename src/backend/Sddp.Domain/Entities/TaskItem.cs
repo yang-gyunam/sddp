@@ -166,6 +166,38 @@ public class TaskItem : AuditableEntityBase
         MarkAsModified();
     }
 
+    /// <summary>Reuses criteria by exact description in stored order and returns added and removed rows.</summary>
+    public (IReadOnlyList<TaskAcceptanceCriterion> Added, IReadOnlyList<TaskAcceptanceCriterion> Removed)
+        SetAcceptanceCriteria(IReadOnlyList<string> descriptions)
+    {
+        var unmatched = AcceptanceCriteria
+            .OrderBy(c => c.SortOrder).ThenBy(c => c.Id.ToGuid())
+            .GroupBy(c => c.Description, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => new Queue<TaskAcceptanceCriterion>(group), StringComparer.Ordinal);
+        var added = new List<TaskAcceptanceCriterion>();
+        for (var index = 0; index < descriptions.Count; index++)
+        {
+            var description = descriptions[index];
+            if (unmatched.TryGetValue(description, out var matches) && matches.TryDequeue(out var existing))
+            {
+                existing.SetSortOrder(index);
+            }
+            else
+            {
+                var criterion = new TaskAcceptanceCriterion(Id, description, index);
+                AcceptanceCriteria.Add(criterion);
+                added.Add(criterion);
+            }
+        }
+
+        var removed = unmatched.Values.SelectMany(matches => matches).ToArray();
+        foreach (var criterion in removed)
+            AcceptanceCriteria.Remove(criterion);
+
+        MarkAsModified();
+        return (added, removed);
+    }
+
     /// <summary>
     /// Transitions the task state
     /// </summary>

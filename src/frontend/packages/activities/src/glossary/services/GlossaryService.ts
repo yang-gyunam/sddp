@@ -6,6 +6,12 @@
 import { fetchWithAuth } from '../../shared/api';
 import type { FieldAuthor } from '../../shared/types';
 import type {
+  ContentBody,
+  ContentDecodeResult,
+  ContentFormat,
+} from '../../shared/content/content-import';
+import type {
+  GlossaryContentModel,
   GlossaryTerm,
   GlossaryTermDetail,
   GlossaryTermPage,
@@ -156,6 +162,26 @@ export async function updateTerm(
     tenantId,
     projectId,
   });
+}
+
+/** Validate an SDDP glossary file without saving it. */
+export function decodeGlossaryContent(
+  tenantId: string,
+  projectId: string,
+  format: ContentFormat,
+  body: ContentBody
+): Promise<ContentDecodeResult<GlossaryContentModel>> {
+  return fetchWithAuth(`/glossary/${format}/decode`, { method: 'POST', tenantId, projectId, body });
+}
+
+/** Serialize glossary content as YAML or marked Markdown without saving it. */
+export function encodeGlossaryContent(
+  tenantId: string,
+  projectId: string,
+  format: ContentFormat,
+  body: GlossaryContentModel
+): Promise<{ text: string }> {
+  return fetchWithAuth(`/glossary/${format}/encode`, { method: 'POST', tenantId, projectId, body });
 }
 
 /**

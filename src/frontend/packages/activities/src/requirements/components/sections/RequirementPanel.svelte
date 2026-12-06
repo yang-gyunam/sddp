@@ -18,6 +18,10 @@
     RequirementDetail,
   } from '../../types';
   import { createRequirementService } from '../../services';
+  import {
+    REQUIREMENT_UPDATED_EVENT,
+    type RequirementUpdatedDetail,
+  } from '../../utils/requirement-import';
   import type { ComboboxOption } from '@sddp/ui';
   import { getProjectById } from '../../../projects/services/ProjectService';
   import { createConversationService } from '../../../conversations/services/ConversationService';
@@ -32,7 +36,9 @@
   let { tenantId, projectId, tabId = '', class: className = '' }: Props = $props();
 
   // State and service are owned by this tab instance.
-  let storeState: RequirementState | null = $state(null);
+  let storeState = $state.raw<RequirementState | null>(null);
+  // List updates leave the current detail unchanged, so they should leave the form inputs intact.
+  const currentRequirement = $derived(storeState?.currentRequirement);
   const storeScope = createRequirementStoreScope();
   const {
     setRequirementsPage,
@@ -237,10 +243,43 @@
     }
   }
 
+  // An import applied in its own tab updates the requirement shown here.
+  let importedDuringEdit = $state<RequirementDetail | null>(null);
+  $effect(() => {
+    const onUpdated = (event: Event) => {
+      const { projectId: updatedProject, requirement } = (
+        event as CustomEvent<RequirementUpdatedDetail>
+      ).detail;
+      if (updatedProject !== projectId || storeState?.currentRequirement?.id !== requirement.id)
+        return;
+      updateRequirementInList(requirement.id, {
+        title: requirement.title,
+        description: requirement.description,
+        updatedAt: requirement.updatedAt,
+      });
+      if (formMode === 'edit') importedDuringEdit = requirement;
+      else setCurrentRequirement(requirement);
+    };
+    window.addEventListener(REQUIREMENT_UPDATED_EVENT, onUpdated);
+    return () => window.removeEventListener(REQUIREMENT_UPDATED_EVENT, onUpdated);
+  });
+  $effect(() => {
+    const imported = importedDuringEdit;
+    if (!imported || formMode === 'edit') return;
+    importedDuringEdit = null;
+    if (storeState?.currentRequirement?.id === imported.id) setCurrentRequirement(imported);
+  });
+
   async function handleUpdate(
     data: CreateRequirementRequest | UpdateRequirementRequest
   ): Promise<void> {
     if (!storeState?.currentRequirement) return;
+    if (importedDuringEdit?.id === storeState.currentRequirement.id) {
+      toast.error(
+        'This requirement changed through an import. Close the form and reopen it to edit the latest version.'
+      );
+      return;
+    }
 
     formLoading = true;
     try {
@@ -476,6 +515,8 @@
         <div class="flex-1 overflow-y-auto p-4">
           <RequirementForm
             mode="create"
+            {tenantId}
+            {projectId}
             loading={formLoading}
             {memberCandidates}
             {conversationCandidates}
@@ -485,7 +526,7 @@
           />
         </div>
       </div>
-    {:else if formMode === 'edit' && storeState?.currentRequirement}
+    {:else if formMode === 'edit' && currentRequirement}
       <!-- Inline Edit Form -->
       <div class="flex-1 flex flex-col min-w-0">
         <div
@@ -521,14 +562,20 @@
         <div class="flex-1 overflow-y-auto p-4">
           <RequirementForm
             mode="edit"
+            {tenantId}
+            {projectId}
             initialData={{
-              code: storeState.currentRequirement.code,
-              title: storeState.currentRequirement.title,
-              description: storeState.currentRequirement.description,
-              priority: storeState.currentRequirement.priority,
-              parentId: storeState.currentRequirement.parentId ?? undefined,
-              ownerUserId: storeState.currentRequirement.owner?.id ?? undefined,
-              conversationId: storeState.currentRequirement.conversationId ?? undefined,
+              code: currentRequirement.code,
+              title: currentRequirement.title,
+              description: currentRequirement.description,
+              priority: currentRequirement.priority,
+              parentId: currentRequirement.parentId ?? undefined,
+              ownerUserId: currentRequirement.owner?.id ?? undefined,
+              conversationId: currentRequirement.conversationId ?? undefined,
+              id: currentRequirement.id,
+              version: currentRequirement.version,
+              status: currentRequirement.status,
+              level: currentRequirement.level,
             }}
             {memberCandidates}
             {parentCandidates}

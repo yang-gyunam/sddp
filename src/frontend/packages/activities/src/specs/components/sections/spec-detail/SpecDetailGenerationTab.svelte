@@ -71,8 +71,8 @@
         {#snippet fallback()}
           <p class="text-xs text-[var(--color-text-secondary)]">
             Generation tools are not included in this installation. Contact your deployment operator
-            to generate artifacts using separately managed tooling. This screen shows recorded results;
-            selecting outputs does not start generation.
+            to generate artifacts using separately managed tooling. This screen shows recorded
+            results; selecting outputs does not start generation.
           </p>
         {/snippet}
       </EditionSlot>
