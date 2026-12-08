@@ -11,11 +11,14 @@ using StackExchange.Redis;
 
 namespace Sddp.Api.Configuration;
 
-internal static class ServerConfigurationPreflight
+internal static partial class ServerConfigurationPreflight
 {
     internal const string CheckOption = "--check-server-config";
     internal const string RequireOption = "--require-config-fingerprint";
     private const int SchemaVersion = 2;
+
+    static partial void CheckEditionAuthentication(IConfiguration config, DistributionInfo distribution, string provider,
+        SortedDictionary<string, string> groups, List<Issue> issues, ref bool supported);
 
     internal static bool IsOption(string argument) =>
         argument is CheckOption or RequireOption ||
@@ -143,6 +146,15 @@ internal static class ServerConfigurationPreflight
             WindowSeconds = ReadInt(login + "IpWindowSeconds", 60, 3600),
             allowKnownCredentials
         });
+
+        var authenticationProvider = config["Authentication:Provider"] ?? "db";
+        if (authenticationProvider != "db")
+        {
+            var supported = false;
+            CheckEditionAuthentication(config, distribution, authenticationProvider, groups, issues, ref supported);
+            if (!supported)
+                issues.Add(new("Authentication:Provider", "unsupported-provider"));
+        }
 
         var checkout = ReadPath("Git:RepoRoot", new GitRepositoryOptions().RepoRoot);
         var descriptors = ReadPath("ArtifactDescriptor:Root", new ArtifactDescriptorOptions().Root);

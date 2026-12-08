@@ -218,6 +218,25 @@ done
 
 table_checks_json="[${table_checks_json%,}]"
 
+if [[ "$check_restored" == false && -f "$BACKUP_DIR/backup-manifest.json" ]]; then
+  has_attachment="$(python3 - "$BACKUP_DIR/backup-manifest.json" <<'PYATTACHMENT'
+import json, sys
+with open(sys.argv[1]) as manifest:
+    print('yes' if json.load(manifest).get('deploymentAttachment') else 'no')
+PYATTACHMENT
+)"
+  if [[ "$has_attachment" == yes ]]; then
+    deployment_recovery="$ROOT_DIR/scripts/upgrade/deployment-recovery.py"
+    if [[ ! -f "$deployment_recovery" ]]; then
+      deployment_recovery="$ROOT_DIR/scripts/upgrade/deployment-recovery.pro.py"
+    fi
+    if [[ ! -f "$deployment_recovery" ]] || ! python3 "$deployment_recovery" verify \
+      "$BACKUP_DIR" "$DB_CONTAINER" "$POSTGRES_USER" "$check_db"; then
+      failure_messages+=("deployment attachment restore verification failed")
+    fi
+  fi
+fi
+
 if [[ -z "${failure_messages[*]-}" ]]; then
   overall="PASS"
   failures_json="[]"

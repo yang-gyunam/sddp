@@ -49,10 +49,13 @@ public sealed class GitRepositoryConnectionChecker : IRepositoryConnectionChecke
         }
     }
 
-    private static async Task<string> Run(string[] arguments, CancellationToken ct, GitRemoteAccess? access = null)
+    internal static async Task<string> Run(string[] arguments, CancellationToken ct, GitRemoteAccess? access = null,
+        string? workingDirectory = null, bool isolated = false)
     {
-        var start = new ProcessStartInfo("git") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        var start = new ProcessStartInfo("git") { RedirectStandardOutput = true, RedirectStandardError = true,
+            UseShellExecute = false, WorkingDirectory = workingDirectory ?? string.Empty };
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        if (isolated) GitProcessCredentials.IsolateEnvironment(start);
         GitProcessCredentials.Configure(start, access);
         using var process = Process.Start(start) ?? throw new SddpException("REPOSITORY_UNAVAILABLE", "Git is unavailable on the server.");
         try
@@ -68,7 +71,12 @@ public sealed class GitRepositoryConnectionChecker : IRepositoryConnectionChecke
         }
         finally
         {
-            if (!process.HasExited) process.Kill(entireProcessTree: true);
+            if (!process.HasExited)
+            {
+                try { process.Kill(entireProcessTree: true); }
+                catch (InvalidOperationException) when (process.HasExited) { }
+                await process.WaitForExitAsync(CancellationToken.None);
+            }
         }
     }
 

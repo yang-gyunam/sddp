@@ -11,6 +11,7 @@
     TabClosePrompt,
     ConfirmationPrompt,
     ToastContainer,
+    toast,
     GridOverlay,
     formatTime,
     AccessDeniedPage,
@@ -101,6 +102,7 @@
   import type { TreeNode } from './types';
   import { activityItems, activityBottomItems, activityPanels } from './config/activity.config';
   import { openSavedChatTab } from './config/open-saved-chat-tab';
+  import { editionSlot } from '@sddp/activities/edition';
   import { activityComponents } from './config/activity-loaders';
   import { resolveMenuComponent, type MenuContext } from './config/menu-registry';
   import { appVersionLabel, appVersionTooltip } from './config/app-version';
@@ -486,7 +488,12 @@
 
   // Handle logout
   async function handleLogout() {
-    await logout();
+    try {
+      await logout();
+    } catch {
+      toast.error('Could not sign out. Try again.');
+      return;
+    }
 
     // Clean up auth-dependent hooks
     cleanupBootstrap?.();
@@ -500,6 +507,10 @@
 
     // Always navigate to root — previous user's path should not carry over
     window.history.replaceState(null, '', '/');
+  }
+
+  async function handleSessionRetry() {
+    if ((await refreshToken()) === 'authenticated') await handleLoginSuccess();
   }
 
   function resolveProjectId(projectIdOverride?: string | null): string | null {
@@ -706,13 +717,11 @@
    */
   async function openTabFromPath(path: string): Promise<boolean> {
     const canonicalPath = navigationService.normalizePath(path);
+    const canAccessProject = (id: string) => projectState.projects.some((project) => project.id === id);
 
     if (
-      openSavedChatTab(
-        canonicalPath,
-        (id) => projectState.projects.some((project) => project.id === id),
-        openAccessDeniedTab
-      )
+      openSavedChatTab(canonicalPath, canAccessProject, openAccessDeniedTab) ||
+      editionSlot('openMemberCodeProposalTab')?.(canonicalPath, canAccessProject, openAccessDeniedTab)
     )
       return true;
 
@@ -1467,6 +1476,11 @@
   <LoginScreen
     onLoginSuccess={handleLoginSuccess}
     sessionExpired={authState.sessionStatus === 'expired'}
+    sessionUnavailable={authState.sessionStatus === 'unavailable'}
+    signInUrl={authState.signInUrl}
+    signInTenantIds={authState.signInTenantIds}
+    onExternalSignIn={bootstrap.rememberExternalSignInReturnUrl}
+    onSessionRetry={handleSessionRetry}
   />
 
   <!-- Force Password Change -->

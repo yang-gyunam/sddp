@@ -216,8 +216,9 @@ the fence override omitted and keep writers fenced until the rollback checks pas
 
 ## Recover on a separate host
 
-Use the installed `sddp-cli backup restore` on the recovery host with the matching release
-of this installation directory and its host tools. Prepare a fresh PostgreSQL primary containing
+On the recovery host, use the `sddp-cli` package for the edition of the recovery installation.
+Run `sddp-cli backup restore` with the installation directory and host tools for the backup's release.
+Prepare a fresh PostgreSQL primary containing
 only the PostgreSQL system databases. Prepare the required roles, extensions and tablespaces
 for the dump. Keep application traffic, writers and outbound workers fenced. Use an approved
 read-only fence checker that takes the Docker container ID, PostgreSQL role and database name

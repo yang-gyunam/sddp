@@ -14,7 +14,7 @@ The public repository includes:
 - the OnBrick showcase scenario
 - the read-only Git File Viewer with current SDDP relationship links
 
-## Free 0.10.0 licenses
+## Free edition licenses
 
 SDDP Free source code is licensed under [Apache-2.0](../LICENSE). The Doc fonts
 Pretendard, D2 Coding and Intel One Mono are distributed under the SIL Open Font
@@ -28,13 +28,117 @@ BusyBox source and Alpine build references. [Third-party notices](../NOTICE)
 
 ## Requirements
 
-- Git, Docker with Docker Compose v2, Make and a POSIX-compatible shell
+- Installation from source: Git, Docker with Docker Compose v2, a POSIX-compatible shell and the .NET SDK pinned in [global.json](../global.json) to build the Free CLI
+- Make for the local evaluation shortcut, database helpers and validation targets
 - Local frontend builds/tests: Node.js from `.nvmrc` (22.23.5) and npm
-- Local backend builds: .NET SDK pinned in [global.json](../global.json)
 - Optional Whisper warmup: curl and Python 3
 
-Run commands from the repository root unless a `cd` command says otherwise. Docker-only
-application builds do not require host Node.js or .NET.
+Run commands from the Free release directory unless a `cd` command says otherwise.
+
+## Install SDDP Free 0.11
+
+Free signs users in against its PostgreSQL user database. The same CLI installs SDDP on a fresh
+database and provides backup and project snapshot commands after installation. For an existing
+database, use the [restart instructions](#quick-start-docker-only) or [release upgrade notes](../RELEASE.md).
+
+```bash
+dotnet pack src/backend/Sddp.Operations.Cli -c Release -o ./cli-packages
+dotnet tool install Sddp.Operations.Cli --tool-path ./cli --source ./cli-packages --version 0.11.0
+./cli/sddp-cli --version
+./cli/sddp-cli install --help
+```
+
+`install` uses the release in the current directory. Pass `--installation /path/to/release`
+when invoking it from another directory. The CLI checks that the release matches its edition.
+
+### Try Free locally
+
+On a new, disposable installation, keep the supplied loopback Compose settings and run:
+
+```bash
+./cli/sddp-cli install --seed-test
+docker compose ps
+curl -fsS http://localhost:9010/readyz
+```
+
+Setup starts PostgreSQL and Redis, prepares the empty database, starts the API and web
+service, and checks readiness through the web proxy. Open `http://localhost:9010` and sign in
+as `admin` with the local evaluation password `Admin@123!`. The `--seed-test` flag adds
+shared test users and project data. For a baseline without those examples, omit the flag on a
+fresh database. The [OnBrick story](#database-commands) uses its own scenario seed.
+
+### Install on a production host
+
+1. Start with a fresh Free release and an empty database. Configure the HTTPS reverse proxy on
+   the installation host to forward to `127.0.0.1:9010`, preserve the Host header, set
+   `X-Forwarded-Proto: https` for HTTPS requests, replace incoming forwarded client addresses
+   and support WebSocket upgrades. Set
+   `SDDP_INGRESS_TRUSTED_PROXY` to the proxy's source IP as seen by the web container, or the
+   dedicated proxy CIDR.
+2. Have your secret manager supply three independent values on installation and each later
+   start. For each, use a hex string generated from 32 random bytes. The API uses the database
+   password to connect by default. If you provision a separate runtime DB role, also supply
+   `SDDP_APP_DB_USER` and `SDDP_APP_DB_PASSWORD`.
+
+   | Variable | Used by |
+   | --- | --- |
+   | `POSTGRES_PASSWORD` | PostgreSQL and the default API database connection |
+   | `SDDP_REDIS_PASSWORD` | Redis, its health check and the API's Redis connection |
+   | `SDDP_JWT_SECRET` | The API when signing and validating access tokens |
+
+3. Save the following as `docker-compose.override.yml` beside `docker-compose.yml`. Use a
+   Docker Compose version that supports `!reset`. Compose loads both files automatically.
+   Only the web frontend keeps its loopback host port.
+   PostgreSQL, Redis, the API and the optional services communicate over the Compose network.
+
+   ```yaml
+   services:
+     sddp-db:
+       ports: !reset []
+       environment:
+         POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+     sddp-redis:
+       ports: !reset []
+       command: ["redis-server", "--appendonly", "yes", "--requirepass", "${SDDP_REDIS_PASSWORD:?Set SDDP_REDIS_PASSWORD}"]
+       environment:
+         REDISCLI_AUTH: ${SDDP_REDIS_PASSWORD:?Set SDDP_REDIS_PASSWORD}
+       healthcheck:
+         test: ["CMD", "redis-cli", "-e", "ping"]
+     sddp-api:
+       ports: !reset []
+       environment:
+         ASPNETCORE_ENVIRONMENT: Production
+         DOTNET_ENVIRONMENT: Production
+         Authentication__DevelopmentCredentials__AllowKnownCredentials: "false"
+         Authentication__DevelopmentCredentials__ExposureMode: External
+         Jwt__Secret: ${SDDP_JWT_SECRET:?Set SDDP_JWT_SECRET}
+         Redis__ConnectionString: "sddp-redis:6379,password=${SDDP_REDIS_PASSWORD:?Set SDDP_REDIS_PASSWORD}"
+     sddp-front:
+       environment:
+         SDDP_WEB_TRUSTED_PROXY: ${SDDP_INGRESS_TRUSTED_PROXY:?Set the trusted proxy IP or CIDR}
+     sddp-whisper:
+       ports: !reset []
+     sddp-aspire:
+       ports: !reset []
+     sddp-gitea:
+       ports: !reset []
+   ```
+
+4. For this two-file layout, leave `COMPOSE_FILE` unset in the shell and in `.env`. Set
+   `ADMIN_PASSWORD_FILE` to an owner-readable private file containing the initial administrator
+   password on one line (at least 15 characters, at most 72 UTF-8 bytes). From the release
+   directory, validate the merged settings and install:
+
+   ```bash
+   unset COMPOSE_FILE
+   docker compose config --quiet
+   ./cli/sddp-cli install --admin-password-stdin < "$ADMIN_PASSWORD_FILE"
+   docker compose ps
+   ```
+
+5. Open your HTTPS site and sign in as `admin` using that password. The installer writes its
+   BCrypt hash into the initial database. Keep both Compose files and the same secret references
+   for later starts. See [server backup and recovery](#server-backup-and-recovery) to prepare a backup.
 
 ## Shared Make and Compose settings
 
@@ -59,23 +163,18 @@ Passwords remain on the existing Compose configuration path. Public container/se
 
 ## Server backup and recovery
 
-The release includes host tools for a stopped-writer backup, a restore rehearsal, encrypted offsite
-storage, and pre-start privacy and revocation replay. See the [host backup and recovery guide](../scripts/upgrade/README.md)
-for required host access, multi-host writer fencing, and recovery on a separate host.
+With the API online and a recovery worker configured, an installation operator can queue and
+inspect backups from `./cli/sddp-cli backup` or **Settings → System → Config → Server backup and
+recovery**. When the source API is offline, use `./cli/sddp-cli backup restore --help` on the
+recovery host to plan a restore. The [host backup and recovery guide](../scripts/upgrade/README.md)
+covers worker setup, stopped-writer backups, restore rehearsals, encrypted offsite storage and
+recovery on a separate host.
 
 ## Project snapshots from the CLI
 
 Open **Settings → Project → General → Snapshots** to create, list or restore project snapshots in the browser.
-The `sddp-cli snapshot` commands use the same authenticated project API. Build and install the common tool
-from the release source with the .NET 10 SDK:
-
-```bash
-dotnet pack src/backend/Sddp.Operations.Cli -c Release -o ./cli-packages
-dotnet tool install Sddp.Operations.Cli --tool-path ./cli \
-  --source ./cli-packages --version 0.9.0
-```
-
-Run `./cli/sddp-cli -h` for the command list. Every command accepts `-h` and `--help`.
+The `sddp-cli snapshot` commands use the same authenticated project API. Use the
+[Free installation CLI](#install-sddp-free-011) and run `./cli/sddp-cli -h` for the command list.
 Use `./cli/sddp-cli snapshot restore -h` or `./cli/sddp-cli backup verify -h` for required
 options and a shell example. Use `./cli/sddp-cli --version` to check the installed build.
 
@@ -99,6 +198,10 @@ permission denial, 4 for a missing resource, and 5 for a conflict.
 
 ## Quick Start (Docker Only)
 
+For a new localhost evaluation on a host with Docker and Make, the shortcut below runs the
+same seeded setup as `./cli/sddp-cli install --seed-test`. Docker builds the application, so
+this path requires no host .NET SDK or Node.js.
+
 ```bash
 make docker-setup
 ```
@@ -113,8 +216,9 @@ initialized evaluation installation, including after an API or web startup failu
 docker compose up -d --wait sddp-db sddp-redis sddp-api sddp-front
 ```
 
+If the web endpoint stays unavailable, run `docker compose logs sddp-api sddp-front`.
 If provisioning or seeding fails, inspect the reported database error before restarting the
-application. Use the [release upgrade steps](../RELEASE.md#upgrade-precautions) for an upgrade.
+application. Use the [release upgrade steps](../RELEASE.md) for an upgrade.
 
 The first start builds the pinned PostgreSQL and Redis images from
 `docker/postgres` and `docker/redis` on the installation host. The builds use
@@ -123,8 +227,7 @@ and Go modules. Keep the build directories with the Compose file when moving
 the installation. The patched PostgreSQL image uses PostgreSQL 16 and the
 existing database volume.
 
-The Docker frontend uses same-origin routing with the default configuration. Host Node.js, .NET
-and a copied frontend `.env` are only needed for local development as applicable.
+The Docker frontend uses same-origin routing with the default configuration.
 
 Optional — speech-to-text for conversation messages (local Whisper, no cloud calls):
 
@@ -245,14 +348,13 @@ make db-reset-full     # deletes ALL project volumes, then provisions the DB
 make demo-onbrick      # deletes ALL project volumes, rebuilds services and seeds OnBrick
 ```
 
-- `make db-provision` runs on a **clean database only**. For an existing installation, follow the [version-specific upgrade steps](../RELEASE.md#upgrade-precautions). `make db-reset` destroys the database and is only for deliberate evaluation resets.
+- `make db-provision` runs on a **clean database only**. For an existing installation, follow the [version-specific upgrade steps](../RELEASE.md). `make db-reset` destroys the database and is only for deliberate evaluation resets.
 - `make db-seed-test` loads the tracked public shared test dataset.
 - `make demo-onbrick` runs `docker compose down -v` before rebuilding and provisioning. It removes DB, Redis, API-file and Gitea volumes for this Compose project without an interactive confirmation. Use it only in a disposable evaluation environment.
-- The OnBrick seed below is **destructive**, even though it does not reset volumes.
-  It deletes existing Artifacts, Tasks, Specs, Requirements, Conversations and related
-  records across the demo tenant, including other projects in that tenant, then inserts
-  the scenario. Use it only to initialize a newly provisioned, disposable evaluation DB
-  after `make db-seed-test`. Do not rerun it to repair an installation with work to preserve.
+- The SQL below replaces the OnBrick project's artifacts, tasks, specs, requirements,
+  conversations and related example records. Run it on a disposable evaluation database
+  after loading the shared test data. Repeating it discards changes to those OnBrick records.
+  Other projects in the same tenant keep their data.
   Run from the repository root:
 
 ```bash
@@ -458,7 +560,7 @@ docker compose exec -T sddp-db psql -v ON_ERROR_STOP=1 -U sddp -d sddp \
 It fills only the missing update owners of three known OnBrick sample rows from their creators,
 and initializes missing `usage_examples` / `related_term_ids` in the two glossary rows to empty arrays.
 It preserves valid update owners, timestamps and all other rows. Do **not** replay
-`onbrick-seed.sql` to repair existing data: that seed deletes the tenant's demo content.
+`onbrick-seed.sql` to repair existing data: it replaces the OnBrick project's example records.
 The fix does not repair arbitrary corrupt audit data from other sources.
 
 The older headed `npm run test:e2e` showcase remains available. Its global setup clears all
@@ -566,11 +668,10 @@ relying on delivery-ID deduplication throughout the installation.
 
 ## Artifact generation scope
 
-The Generation tab displays artifacts recorded on the server; selecting output types does not run a
-code generator. Generation tools and the internal CLI are not included in this public distribution.
-Contact your deployment operator for separately managed generation. The legacy regeneration endpoint
-returns HTTP 410; its `GENERATION_VIA_CLI` error code is retained for compatibility, not as an instruction
-to install a public CLI package.
+The Generation tab displays artifacts recorded on the server. The Free operations CLI handles
+installation, backup, recovery and project snapshots. Code generation requires separately
+managed tooling. The legacy regeneration endpoint returns HTTP 410 and retains the
+`GENERATION_VIA_CLI` error code for compatibility.
 
 ## Free edition support scope
 
@@ -578,7 +679,8 @@ The global Search UI and SLA policy management UI are unavailable in this editio
 
 ## Evaluation credentials and tests
 
-The supplied Compose profile binds host ports to loopback and uses known public evaluation credentials. Do not use it as production configuration. Replace DB/JWT/admin credentials and omit demo/test data for production.
+The supplied Compose profile binds host ports to loopback and uses known public evaluation credentials.
+For a shared deployment, follow [Install on a production host](#install-on-a-production-host).
 
 L0 browser tests and the OnBrick scenario are separate from the unit suite. See [Validation](#validation) for their execution prerequisites and side effects.
 

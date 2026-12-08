@@ -18,6 +18,7 @@ function createNoMemberReplies(_scope: MemberReplyScope, _reload: MemberReplyRel
     sent: async (_message: Message) => {},
     requestSaved: async (_message: Message) => {},
     canRequest: (_message: Message) => false,
+    canPropose: false,
     cancel: async (_id: string) => {},
     isCancelling: (_id: string) => false,
     cancellableReplies: [] as { id: string; displayName: string }[],
@@ -28,6 +29,7 @@ function createNoMemberReplies(_scope: MemberReplyScope, _reload: MemberReplyRel
       label: string;
       delivery: string;
       errorCode: string | null;
+      action?: { label: string; path: string };
     }[],
     canRetryRequest: false,
     retryRequest: async () => {},

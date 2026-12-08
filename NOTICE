@@ -7,6 +7,18 @@ This product includes software developed by third parties.
 Third-Party Software Notices
 =========================================================================
 
+0.11.0 distribution notes
+
+The operations command-line tool bundles System.CommandLine
+2.0.0-beta4.22272.1. The MIT license and copyright notice appear under
+.NET Foundation MIT License below and accompany the installed tool.
+https://www.nuget.org/packages/System.CommandLine/2.0.0-beta4.22272.1
+
+The 0.11.0 release continues to distribute the Doc fonts and DOMPurify
+under the terms described below. The Free distribution uses its shipped
+PostgreSQL, Redis, and optional service image recipes. Their license
+notices and source references remain under External Infrastructure.
+
 0.10.0 distribution notes
 
 The Doc fonts listed below are distributed under the SIL Open Font License
@@ -246,3 +258,29 @@ Gitea (gitea/gitea:28.4.0)
 Ollama
   License: MIT
   Copyright: (c) Ollama
+
+-- .NET Foundation MIT License --
+
+The MIT License (MIT)
+
+Copyright © .NET Foundation and Contributors
+
+All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

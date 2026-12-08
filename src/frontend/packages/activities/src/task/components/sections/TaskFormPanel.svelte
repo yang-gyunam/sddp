@@ -127,8 +127,17 @@
     return includeBacklog ? (['Backlog', ...base] as const) : base;
   });
 
+  // Tab hosts spread their props, so activating a panel re-reads every prop. Deriveds compare the
+  // values: only a real change may reset the form and discard what the user typed.
+  const sourceTask = $derived(task);
+  const initialCategoryId = $derived(defaultCategoryId);
+  const initialStatus = $derived(
+    defaultStatus === 'Backlog' && !allowBacklogStatus ? 'ToDo' : defaultStatus
+  );
+
   // Reset form when task changes
   $effect(() => {
+    const task = sourceTask;
     if (task) {
       title = task.title;
       description = task.description;
@@ -142,12 +151,12 @@
     } else {
       title = '';
       description = '';
-      status = defaultStatus === 'Backlog' && !allowBacklogStatus ? 'ToDo' : defaultStatus;
+      status = initialStatus;
       priority = 'Medium';
       assigneeId = '';
       estimatedHours = 0;
       dueDate = '';
-      categoryId = defaultCategoryId;
+      categoryId = initialCategoryId;
       acceptanceCriteria = [];
     }
   });

@@ -1,5 +1,5 @@
 import { config } from '@sddp/shell/core';
-import { getAccessToken, getAuthState } from '@sddp/shell/auth/stores';
+import { getAuthState, getSessionHeaders } from '@sddp/shell/auth/stores';
 import { fetchWithAuth } from '../../shared/api';
 import type { SpecSummaryResult } from '../types';
 
@@ -13,8 +13,8 @@ async function fetchDocText(
   accept: string,
   options: DocRequestOptions = {}
 ): Promise<string> {
-  const accessToken = getAccessToken();
-  if (!accessToken) {
+  const sessionHeaders = getSessionHeaders();
+  if (!sessionHeaders) {
     throw new Error('Not authenticated');
   }
 
@@ -24,7 +24,7 @@ async function fetchDocText(
   }
 
   const headers: Record<string, string> = {
-    Authorization: `Bearer ${accessToken}`,
+    ...sessionHeaders,
     'X-Tenant-Id': tenantId,
     Accept: accept,
   };

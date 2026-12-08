@@ -1,10 +1,7 @@
 using Sddp.Api.Hubs;
 using Microsoft.AspNetCore.DataProtection;
 using System.Data;
-using System.Text;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
@@ -28,8 +25,6 @@ using Sddp.Infrastructure.Persistence.Projections;
 using Sddp.Infrastructure.Persistence.Repositories;
 using Sddp.Infrastructure.Services;
 using Sddp.Infrastructure.Speech;
-using System.Security.Claims;
-using Sddp.Abstractions.ValueObjects;
 using Sddp.Infrastructure.Persistence.Contexts;
 
 namespace Sddp.Api.Extensions;
@@ -134,103 +129,6 @@ public static partial class ServiceCollectionExtensions
         // Projections
         services.AddScoped<IProjectionDispatcher, ProjectionDispatcher>();
         services.AddScoped<IProjectionHandler<SpecStatusChangedEvent>, SpecStatusChangedProjectionHandler>();
-
-        return services;
-    }
-
-    /// <summary>
-    /// Registers JWT authentication services
-    /// </summary>
-    public static IServiceCollection AddJwtAuthentication(
-        this IServiceCollection services,
-        IConfiguration configuration)
-    {
-        var jwtSection = configuration.GetSection("Jwt");
-        var secret = jwtSection["Secret"] ?? throw new InvalidOperationException("JWT Secret is not configured");
-        var issuer = jwtSection["Issuer"] ?? "sddp-api";
-        var audience = jwtSection["Audience"] ?? "sddp-client";
-
-        services.AddAuthentication(options =>
-        {
-            options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
-            options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
-        })
-        .AddJwtBearer(options =>
-        {
-            options.TokenValidationParameters = new TokenValidationParameters
-            {
-                // Require issuer validation
-                ValidateIssuer = true,
-                ValidIssuer = issuer,
-
-                // Require audience validation
-                ValidateAudience = true,
-                ValidAudience = audience,
-
-                // Require lifetime validation
-                ValidateLifetime = true,
-
-                // Require signing-key validation
-                ValidateIssuerSigningKey = true,
-                IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret)),
-
-                // Remove clock skew for stricter validation
-                ClockSkew = TimeSpan.Zero
-            };
-
-            options.Events = new JwtBearerEvents
-            {
-                // SignalR: extract the token from an HttpOnly cookie on hub routes
-                OnMessageReceived = context =>
-                {
-                    var path = context.HttpContext.Request.Path;
-                    if (path.StartsWithSegments("/hubs"))
-                    {
-                        var accessToken = context.Request.Cookies[AuthCookieNames.HubAccessToken];
-                        if (!string.IsNullOrWhiteSpace(accessToken))
-                        {
-                            context.Token = accessToken;
-                        }
-                    }
-
-                    return Task.CompletedTask;
-                },
-                OnAuthenticationFailed = context =>
-                {
-                    if (context.Exception is SecurityTokenExpiredException)
-                    {
-                        context.Response.Headers.Append("X-Token-Expired", "true");
-                    }
-                    return Task.CompletedTask;
-                },
-
-                OnTokenValidated = async context =>
-                {
-                    // Same order the rest of the pipeline reads it in (BaseApiController,
-                    // TenantContextMiddleware) so this cannot disagree about who the caller is.
-                    var subject = context.Principal?.FindFirst("sub")?.Value
-                        ?? context.Principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-
-                    if (!GlobalUniqueId.TryParse(subject, out var userId))
-                    {
-                        // A token carrying no usable subject cannot be checked, so it is not trusted.
-                        context.Fail("Token has no usable subject claim.");
-                        return;
-                    }
-
-                    var gate = context.HttpContext.RequestServices
-                        .GetRequiredService<IActiveUserGate>();
-
-                    if (!await gate.IsActiveAsync(userId, context.HttpContext.RequestAborted))
-                    {
-                        context.Fail("The account behind this token is no longer active.");
-                    }
-                }
-            };
-        });
-
-        // Authorization policies are registered in AddAuthorizationPolicies()
-        // services.AddAuthorization(); -- removed and replaced by AddAuthorizationPolicies()
 
         return services;
     }
@@ -346,9 +244,9 @@ public static partial class ServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Registers the refresh-token store (Redis-first)
+    /// Registers the shared Redis client and distributed cache
     /// </summary>
-    public static IServiceCollection AddTokenStorage(
+    public static IServiceCollection AddRedisInfrastructure(
         this IServiceCollection services,
         IConfiguration configuration)
     {
@@ -368,9 +266,6 @@ public static partial class ServiceCollectionExtensions
         services.AddSingleton<IConnectionMultiplexer>(
             _ => ConnectionMultiplexer.Connect(connectionString));
         services.AddSingleton(new RedisCacheKeyPrefix(instanceName));
-
-        services.AddScoped<IRefreshTokenStore, RedisRefreshTokenStore>();
-
 
         return services;
     }

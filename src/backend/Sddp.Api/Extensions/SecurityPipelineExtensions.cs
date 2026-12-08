@@ -5,7 +5,7 @@ namespace Sddp.Api.Extensions;
 /// <summary>
 /// Defines the security-sensitive middleware order shared by the internal and public hosts.
 /// </summary>
-public static class SecurityPipelineExtensions
+public static partial class SecurityPipelineExtensions
 {
     /// <summary>
     /// Adds routing and the complete authentication, scope and authorization chain.
@@ -25,7 +25,9 @@ public static class SecurityPipelineExtensions
         app.UseCors("DefaultPolicy");
         app.UseMiddleware<Sddp.Api.Security.LoginIpLimitMiddleware>();
         app.UseRateLimiter();
+        UseEditionAuthenticationFailureHandler(app);
         app.UseAuthentication();
+        UseEditionAuthenticationChecks(app);
         app.UseMiddleware<RouteIdentifierMiddleware>();
         app.UseTenantContext();
         app.UseResourceScope();
@@ -35,4 +37,7 @@ public static class SecurityPipelineExtensions
 
         return app;
     }
+
+    static partial void UseEditionAuthenticationFailureHandler(WebApplication app);
+    static partial void UseEditionAuthenticationChecks(WebApplication app);
 }

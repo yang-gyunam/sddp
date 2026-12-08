@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using MediatR;
@@ -6,7 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Sddp.Abstractions.DTOs;
 using Sddp.Abstractions.Exceptions;
-using Sddp.Abstractions.ValueObjects;
+using Sddp.Abstractions.Interfaces;
 using Sddp.Api.Authorization;
 using Sddp.Api.Constants;
 using Sddp.Api.Security;
@@ -22,16 +21,16 @@ public class AuthController : BaseApiController
 {
     private readonly ISender _sender;
     private readonly ILogger<AuthController> _logger;
-    private readonly IConfiguration _configuration;
+    private readonly IJwtService _jwtService;
 
     public AuthController(
         ISender sender,
         ILogger<AuthController> logger,
-        IConfiguration configuration)
+        IJwtService jwtService)
     {
         _sender = sender;
         _logger = logger;
-        _configuration = configuration;
+        _jwtService = jwtService;
     }
 
     [HttpPost("login")]
@@ -55,6 +54,12 @@ public class AuthController : BaseApiController
         }
         SetRefreshSessionCookies(response.RefreshToken);
         SetHubAccessTokenCookie(response.AccessToken, response.ExpiresIn);
+        // UI operations use this marker to detect browser account changes across tabs.
+        // It has no authentication authority and survives access/refresh token rotation.
+        Response.Cookies.Append(
+            AuthCookieNames.BrowserSessionMarker,
+            Convert.ToHexString(RandomNumberGenerator.GetBytes(32)),
+            CreateRefreshCookieOptions(httpOnly: false));
         return Ok(ApiResponse<LoginResponse>.Ok(response));
     }
 
@@ -85,7 +90,7 @@ public class AuthController : BaseApiController
     /// POST /api/auth/change-password
     /// </summary>
     [HttpPost("change-password")]
-    [ResourceScopeExempt("Keyed by the caller's own NameIdentifier claim, so a user can only ever change their own password; no project takes part.")]
+    [ResourceScopeExempt("Keyed by the caller's authenticated SDDP user ID, so a user can only ever change their own password; no project takes part.")]
     [Authorize]
     [MutationAuthorizationExempt("An authenticated user may change only their own password.")]
     [Authorize(Policy = "NoAIWrite")]
@@ -93,8 +98,7 @@ public class AuthController : BaseApiController
         [FromBody] ChangePasswordRequest request,
         CancellationToken cancellationToken)
     {
-        var userIdClaim = HttpContext.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        if (string.IsNullOrEmpty(userIdClaim) || !GlobalUniqueId.TryParse(userIdClaim, out var userId))
+        if (!TryGetUserId(out var userId))
         {
             return Unauthorized();
         }
@@ -157,9 +161,7 @@ public class AuthController : BaseApiController
 
     private void SetRefreshSessionCookies(string refreshToken)
     {
-        var maxAge = TimeSpan.FromDays(Math.Max(
-            1,
-            _configuration.GetValue("Jwt:RefreshTokenExpirationDays", 7)));
+        var maxAge = TimeSpan.FromDays(Math.Max(1, _jwtService.RefreshTokenExpirationDays));
         var csrfToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
 
         Response.Cookies.Append(
@@ -179,6 +181,9 @@ public class AuthController : BaseApiController
             CreateRefreshCookieOptions(httpOnly: true));
         Response.Cookies.Delete(
             AuthCookieNames.CsrfToken,
+            CreateRefreshCookieOptions(httpOnly: false));
+        Response.Cookies.Delete(
+            AuthCookieNames.BrowserSessionMarker,
             CreateRefreshCookieOptions(httpOnly: false));
     }
 

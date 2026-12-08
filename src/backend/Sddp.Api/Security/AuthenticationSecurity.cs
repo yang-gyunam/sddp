@@ -4,7 +4,6 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using Sddp.Abstractions.DTOs;
 using Sddp.Application.Features.Auth;
-using System.Security.Claims;
 using Sddp.Api.Constants;
 
 namespace Sddp.Api.Security;
@@ -83,8 +82,7 @@ public static class AuthenticationSecurity
     /// </summary>
     private static string ResolveReporterPartition(HttpContext context, bool trustForwardedFor)
     {
-        var subject = context.User?.FindFirst("sub")?.Value
-            ?? context.User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        var subject = SddpAuthenticationPrincipal.GetUserIdClaim(context.User);
 
         return string.IsNullOrWhiteSpace(subject)
             ? $"ip:{ResolveClientPartition(context, trustForwardedFor)}"

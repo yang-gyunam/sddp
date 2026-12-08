@@ -4,10 +4,10 @@
   import ConversationEvidenceSection from '../../../ai/components/sections/ConversationEvidenceSection.svelte';
   import type { ConversationEvidenceContext } from '../../../ai/types/evidence.types';
   import { navigateToEntity } from '../../../shared/navigation/entityNavigation';
-  import { untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { keepMessageBottomVisible } from '../../actions/keepMessageBottomVisible';
   import { Icon, Button, IconButton, Spinner, ResizeHandle } from '@sddp/ui';
-  import { PageBody, PageShell, SidebarDetailLayout, toast } from '@sddp/shell';
+  import { PageBody, PageShell, RouterService, SidebarDetailLayout, toast } from '@sddp/shell';
   import { tabActions } from '@sddp/shell/stores';
   import { getConversationHubService } from '../../services';
   import MessageBubble from '../idioms/MessageBubble.svelte';
@@ -15,10 +15,12 @@
   import { createConversationAiRun } from '../../../ai/stores/conversation-ai-run.svelte';
   import MessageInput from '../idioms/MessageInput.svelte';
   import { createMemberConversationReplies } from '../../../ai/stores/member-conversation-replies.svelte';
+  import EditionSlot from '../../../edition/EditionSlot.svelte';
+  import { editionSlot } from '../../../edition/registry';
   import { createProjectParticipantExtension } from '../../../projects/stores/project-participant-extension.svelte';
   import { ConversationHeader } from '../idioms';
   import ParticipantsPanel from './ParticipantsPanel.svelte';
-  import { getAuthState } from '@sddp/shell/auth';
+  import { captureAuthenticatedSession, getAuthState } from '@sddp/shell/auth';
   import { createConversationService } from '../../services';
   import type {
     Message,
@@ -121,6 +123,8 @@
   let messages = $state<Message[]>([]);
   let loading = $state(false);
   let sending = $state(false);
+  let destroyed = false;
+  onDestroy(() => (destroyed = true));
   let error = $state<string | null>(null);
   let nextCursor = $state<string | null>(null);
   let hasMore = $state(false);
@@ -279,15 +283,17 @@
     }
   );
 
+  const memberReplyConversationId = $derived(
+    conversationType === 'Channel' || (conversationType === undefined && sourceType === 'channel')
+      ? conversationId
+      : ''
+  );
+  const memberCodeProposalComposer = editionSlot('MemberCodeProposalComposer');
   const memberReplies = createMemberConversationReplies(
     () => ({
       tenantId: tenantId ?? getAuthState().user?.tenantId ?? '',
       projectId: projectId ?? '',
-      conversationId:
-        conversationType === 'Channel' ||
-        (conversationType === undefined && sourceType === 'channel')
-          ? conversationId
-          : '',
+      conversationId: memberReplyConversationId,
       readonly: isChannelReadOnly,
     }),
     async (isCurrent, outputIds) => {
@@ -426,7 +432,19 @@
   });
 
   function handleSendMessage(message: CreateMessageRequest) {
-    sendMessage(message);
+    void sendMessage(message);
+  }
+
+  function submitMemberProposal(content: string) {
+    return sendMessage({ type: 'Normal', content });
+  }
+
+  function openMemberReplyAction(event: MouseEvent, path: string) {
+    if (event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey)
+      return;
+    event.preventDefault();
+    if (groupId) tabActions.setActiveGroup(groupId);
+    RouterService.navigate(path);
   }
 
   function mapConversationMessage(message: ConversationMessageDto): Message {
@@ -625,34 +643,60 @@
     }
   }
 
-  async function sendMessage(message: CreateMessageRequest): Promise<void> {
+  async function sendMessage(message: CreateMessageRequest): Promise<boolean> {
+    if (sending || isChannelReadOnly) return false;
+    const sessionIsCurrent = captureAuthenticatedSession();
+    const sessionTenant = getAuthState().user?.tenantId;
+    const targetTenant = tenantId ?? sessionTenant;
+    if (!sessionIsCurrent || targetTenant !== sessionTenant) return false;
+
+    const targetConversation = conversationId;
+    const targetSource = sourceType;
+    const targetProject = projectId;
+    const targetService = createConversationService(targetTenant ?? '', targetProject ?? '');
+    const isCurrent = () =>
+      !destroyed &&
+      !isChannelReadOnly &&
+      sessionIsCurrent() &&
+      conversationId === targetConversation &&
+      sourceType === targetSource &&
+      projectId === targetProject &&
+      (tenantId ?? getAuthState().user?.tenantId) === targetTenant;
+    const beforeDispatch = () => {
+      if (!isCurrent()) throw new DOMException('Message scope changed', 'AbortError');
+    };
     sending = true;
     try {
       await ensureContext();
-      if (sourceType === 'conversation') {
-        const created = await service.postConversationMessage(conversationId, message);
-        const mapped = mapConversationMessage(created);
-        if (!messages.some((item) => item.id === mapped.id)) {
-          messages = [...messages, mapped];
-        }
-        void memberReplies.sent(mapped);
-      } else {
-        const created = await service.postMessage(conversationId, message);
-        if (!messages.some((item) => item.id === created.id)) {
-          messages = [...messages, created];
-        }
-        void memberReplies.sent(created);
+      if (!isCurrent()) return false;
+      const created =
+        targetSource === 'conversation'
+          ? mapConversationMessage(
+              await targetService.postConversationMessage(
+                targetConversation,
+                message,
+                beforeDispatch
+              )
+            )
+          : await targetService.postMessage(targetConversation, message, beforeDispatch);
+      if (!isCurrent()) return true;
+      if (!messages.some((item) => item.id === created.id)) {
+        messages = [...messages, created];
       }
+      void memberReplies.sent(created);
 
       // Always scroll to bottom for own messages
       requestAnimationFrame(() => {
+        if (!isCurrent()) return;
         messagesContainer?.scrollTo({
           top: messagesContainer.scrollHeight,
           behavior: 'smooth',
         });
       });
+      return true;
     } catch (err) {
-      error = err instanceof Error ? err.message : 'Failed to send message';
+      if (isCurrent()) error = err instanceof Error ? err.message : 'Failed to send message';
+      return false;
     } finally {
       sending = false;
     }
@@ -1063,6 +1107,14 @@
               <span>{reply.displayName}: {reply.label}</span>
               {#if reply.delivery}<span> {reply.delivery}</span>{/if}
               {#if reply.errorCode}<span> ({reply.errorCode})</span>{/if}
+              {#if reply.action}
+                {@const action = reply.action}
+                <a
+                  href={action.path}
+                  class="ml-2 text-[var(--color-accent-text)] underline"
+                  onclick={(event) => openMemberReplyAction(event, action.path)}>{action.label}</a
+                >
+              {/if}
             </li>
           {/each}
         </ul>
@@ -1099,6 +1151,19 @@
     <!-- Message Input (hidden for concluded/readonly channels) -->
     {#if !isChannelReadOnly}
       <div class="flex-shrink-0 bg-[var(--color-surface-50)]">
+        {#if memberCodeProposalComposer && memberReplyConversationId && projectId}
+          <EditionSlot
+            load={memberCodeProposalComposer}
+            props={{
+              tenantId: tenantId ?? getAuthState().user?.tenantId ?? '',
+              projectId,
+              conversationId: memberReplyConversationId,
+              enabled: memberReplies.canPropose,
+              disabled: sending,
+              onSubmit: submitMemberProposal,
+            }}
+          />
+        {/if}
         <MessageInput
           onSubmit={handleSendMessage}
           onTypingStart={handleTypingStart}

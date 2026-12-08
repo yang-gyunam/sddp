@@ -5,6 +5,7 @@
 
 import * as signalR from '@microsoft/signalr';
 import { config } from '@sddp/shell/core';
+import { getBrowserSessionCsrfHeaders } from '@sddp/shell/auth/stores';
 import { reportWarning, reportError, reportInfo, showProblemsPanel } from '@sddp/shell/utils';
 import {
   addMessage,
@@ -116,6 +117,7 @@ export class ConversationHubService {
       .withUrl(this.getHubUrl(), {
         // Hub auth uses HttpOnly cookie set by auth endpoints.
         withCredentials: true,
+        headers: getBrowserSessionCsrfHeaders(),
         // Allow SignalR to negotiate and choose the best transport
         // (WebSockets, Server-Sent Events, or Long Polling)
       })

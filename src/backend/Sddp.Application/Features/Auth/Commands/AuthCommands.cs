@@ -28,23 +28,20 @@ public sealed class LoginCommandHandler : IRequestHandler<LoginCommand, LoginRes
         "$2a$12$dgwRnMdTgpQMi9gX66rktOBFcocw0oBwBdxE7jxwlUK1qiiDvaWci";
 
     private readonly IUnitOfWork _unitOfWork;
-    private readonly IJwtService _jwtService;
-    private readonly IRefreshTokenStore _refreshTokenStore;
+    private readonly IAuthenticationSessionService _sessions;
     private readonly IPasswordHasher _passwordHasher;
     private readonly ILogger<LoginCommandHandler> _logger;
     private readonly LoginSecurityPolicy _securityPolicy;
 
     public LoginCommandHandler(
         IUnitOfWork unitOfWork,
-        IJwtService jwtService,
-        IRefreshTokenStore refreshTokenStore,
+        IAuthenticationSessionService sessions,
         IPasswordHasher passwordHasher,
         ILogger<LoginCommandHandler> logger,
         LoginSecurityPolicy securityPolicy)
     {
         _unitOfWork = unitOfWork;
-        _jwtService = jwtService;
-        _refreshTokenStore = refreshTokenStore;
+        _sessions = sessions;
         _passwordHasher = passwordHasher;
         _logger = logger;
         _securityPolicy = securityPolicy;
@@ -81,7 +78,8 @@ public sealed class LoginCommandHandler : IRequestHandler<LoginCommand, LoginRes
             throw new UnauthorizedException("Invalid username or password");
         }
 
-        if (!_passwordHasher.Verify(loginRequest.Password, user.PasswordHash))
+        var passwordHash = user.PasswordHash;
+        if (!_passwordHasher.Verify(loginRequest.Password, passwordHash))
         {
             user.RecordFailedLogin(
                 attemptedAt,
@@ -92,33 +90,16 @@ public sealed class LoginCommandHandler : IRequestHandler<LoginCommand, LoginRes
             throw new UnauthorizedException("Invalid username or password");
         }
 
-        var allUserRoles = await (AuthHelpers.GetUserRolesEntitiesAsync(
-            _unitOfWork, user.Id, cancellationToken)).ConfigureAwait(false);
-        var resolvedTenantId = AuthHelpers.ResolveTenantId(allUserRoles, loginRequest.TenantId);
-        var tenantRoles = allUserRoles
-            .Where(role => role.TenantId.HasValue && role.TenantId.Value == resolvedTenantId)
-            .ToList();
-        var roles = await (AuthHelpers.ResolveRoleNamesAsync(
-            _unitOfWork, tenantRoles, cancellationToken)).ConfigureAwait(false);
-        var permissions = await (AuthHelpers.GetUserPermissionsAsync(
-            _unitOfWork, tenantRoles, cancellationToken)).ConfigureAwait(false);
-
-        var accessToken = _jwtService.GenerateAccessToken(
-            user.Id, user.Username, resolvedTenantId, user.DisplayName);
-        var refreshToken = _jwtService.GenerateRefreshToken();
-        var refreshTokenTtl = TimeSpan.FromDays(_jwtService.RefreshTokenExpirationDays);
-
         // Stamp the password that was just verified, not whatever the account holds when the token
         // is stored: a change can land in between, and its revocation does not cover this token.
-        await (_refreshTokenStore.StoreAsync(user.Id, refreshToken, refreshTokenTtl, cancellationToken,
-            resolvedTenantId, AuthHelpers.CredentialStamp(user))).ConfigureAwait(false);
+        var verifiedUser = new VerifiedSessionUser(user.Id, user.Username, user.DisplayName, user.RequirePasswordChange);
+        var session = await _sessions.OpenAsync(verifiedUser, loginRequest.TenantId,
+            AuthHelpers.CredentialStamp(passwordHash), cancellationToken).ConfigureAwait(false);
 
         user.RecordLogin(attemptedAt);
         await (_unitOfWork.SaveChangesAsync(cancellationToken)).ConfigureAwait(false);
 
         _logger.LogInformation("User logged in successfully: {Username}", loginRequest.Username);
-
-        var userInfo = AuthHelpers.BuildUserInfo(user, resolvedTenantId, roles, permissions);
 
         request.AuditLog = new AuditLogRequest(
             ActorId: user.Id,
@@ -130,11 +111,11 @@ public sealed class LoginCommandHandler : IRequestHandler<LoginCommand, LoginRes
             ProjectId: null);
 
         return new LoginResponse(
-            AccessToken: accessToken,
-            RefreshToken: refreshToken,
-            ExpiresIn: _jwtService.AccessTokenExpirationMinutes * 60,
-            User: userInfo,
-            RequirePasswordChange: user.RequirePasswordChange);
+            AccessToken: session.AccessToken,
+            RefreshToken: session.RefreshToken,
+            ExpiresIn: session.ExpiresIn,
+            User: session.User,
+            RequirePasswordChange: session.RequirePasswordChange);
     }
 }
 
@@ -147,120 +128,32 @@ public sealed record RefreshTokenCommand(string RefreshToken)
 
 public sealed class RefreshTokenCommandHandler : IRequestHandler<RefreshTokenCommand, TokenResponse>
 {
-    private readonly IUnitOfWork _unitOfWork;
-    private readonly IJwtService _jwtService;
-    private readonly IRefreshTokenStore _refreshTokenStore;
-    private readonly ILogger<RefreshTokenCommandHandler> _logger;
+    private readonly IAuthenticationSessionService _sessions;
 
-    public RefreshTokenCommandHandler(
-        IUnitOfWork unitOfWork,
-        IJwtService jwtService,
-        IRefreshTokenStore refreshTokenStore,
-        ILogger<RefreshTokenCommandHandler> logger)
+    public RefreshTokenCommandHandler(IAuthenticationSessionService sessions)
     {
-        _unitOfWork = unitOfWork;
-        _jwtService = jwtService;
-        _refreshTokenStore = refreshTokenStore;
-        _logger = logger;
+        _sessions = sessions;
     }
 
     public async Task<TokenResponse> Handle(RefreshTokenCommand request, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.RefreshToken))
-        {
-            throw new UnauthorizedException("Refresh token is required");
-        }
-
-        var session = await (_refreshTokenStore.GetSessionAsync(request.RefreshToken, cancellationToken)).ConfigureAwait(false);
-        if (session is null)
-        {
-            throw new UnauthorizedException("Invalid refresh token");
-        }
-
-        var userRepo = _unitOfWork.Repository<User>();
-        var user = await (userRepo.GetByIdAsync(session.UserId, cancellationToken)).ConfigureAwait(false);
-
-        // A rejection is a decision, not a failure, so the token is destroyed here on purpose —
-        // unlike a transient error, retrying will never make an ineligible account eligible. The
-        // reordering above is about not destroying it when the answer is "try again later".
-        if (user is null)
-        {
-            await (_refreshTokenStore.RemoveAsync(request.RefreshToken, cancellationToken)).ConfigureAwait(false);
-            throw new UnauthorizedException("Invalid refresh token");
-        }
-
-        if (!user.IsActive || user.IsAI)
-        {
-            _logger.LogWarning(
-                "Refresh rejected: Account is not eligible - {Username}",
-                user.Username);
-            await (_refreshTokenStore.RemoveAsync(request.RefreshToken, cancellationToken)).ConfigureAwait(false);
-            throw new UnauthorizedException("Invalid refresh token");
-        }
-
-        // Authenticated with a password the account no longer has. A session without a stamp was issued
-        // before stamps existed and cannot show which password it used; it signs in again, as legacy
-        // sessions without a tenant do. The generation alone does not cover it: `sddp user
-        // reset-password` changes the password in the database without revoking any session.
-        if (session.CredentialStamp is not { } stamp
-            || !string.Equals(stamp, AuthHelpers.CredentialStamp(user), StringComparison.Ordinal))
-        {
-            _logger.LogWarning(
-                "Refresh rejected: Session has no stamp of the current password - {Username}",
-                user.Username);
-            await (_refreshTokenStore.RemoveAsync(request.RefreshToken, cancellationToken)).ConfigureAwait(false);
-            throw new UnauthorizedException("Invalid refresh token");
-        }
-
-        var allUserRoles = await (AuthHelpers.GetUserRolesEntitiesAsync(
-            _unitOfWork, user.Id, cancellationToken)).ConfigureAwait(false);
-        var resolvedTenantId = session.TenantId;
-        if (!allUserRoles.Any(role => role.TenantId == resolvedTenantId))
-        {
-            await _refreshTokenStore.RemoveAsync(request.RefreshToken, cancellationToken).ConfigureAwait(false);
-            throw new UnauthorizedException("Session tenant membership is no longer active");
-        }
-        var tenantRoles = allUserRoles
-            .Where(role => role.TenantId.HasValue && role.TenantId.Value == resolvedTenantId)
-            .ToList();
-        var roles = await (AuthHelpers.ResolveRoleNamesAsync(
-            _unitOfWork, tenantRoles, cancellationToken)).ConfigureAwait(false);
-        var permissions = await (AuthHelpers.GetUserPermissionsAsync(
-            _unitOfWork, tenantRoles, cancellationToken)).ConfigureAwait(false);
-
-        var newAccessToken = _jwtService.GenerateAccessToken(
-            user.Id, user.Username, resolvedTenantId, user.DisplayName);
-        var newRefreshToken = _jwtService.GenerateRefreshToken();
-        var refreshTokenTtl = TimeSpan.FromDays(_jwtService.RefreshTokenExpirationDays);
-
-        // Validate generation and replace in one Redis operation. A revoke cannot fall between
-        // consumption and storage and accidentally attach the replacement to a new generation.
-        var rotated = await (_refreshTokenStore.RotateAsync(user.Id, request.RefreshToken,
-            newRefreshToken, refreshTokenTtl, cancellationToken, resolvedTenantId)).ConfigureAwait(false);
-        if (!rotated)
-        {
-            throw new UnauthorizedException("Invalid refresh token");
-        }
-
-        _logger.LogInformation("Token refreshed for user: {Username}", user.Username);
+        var session = await _sessions.RefreshAsync(request.RefreshToken, cancellationToken).ConfigureAwait(false);
 
         request.AuditLog = new AuditLogRequest(
-            ActorId: user.Id,
+            ActorId: session.UserId,
             Action: "refresh_token",
             ResourceType: "auth",
-            ResourceId: user.Id,
-            Payload: new { Username = user.Username },
+            ResourceId: session.UserId,
+            Payload: new { Username = session.User.Username },
             TenantId: null,
             ProjectId: null);
 
-        var userInfo = AuthHelpers.BuildUserInfo(user, resolvedTenantId, roles, permissions);
-
         return new TokenResponse(
-            AccessToken: newAccessToken,
-            RefreshToken: newRefreshToken,
-            ExpiresIn: _jwtService.AccessTokenExpirationMinutes * 60,
-            User: userInfo,
-            RequirePasswordChange: user.RequirePasswordChange);
+            AccessToken: session.AccessToken,
+            RefreshToken: session.RefreshToken,
+            ExpiresIn: session.ExpiresIn,
+            User: session.User,
+            RequirePasswordChange: session.RequirePasswordChange);
     }
 }
 
@@ -275,22 +168,16 @@ public sealed record LogoutCommand(string? RefreshToken) : ICommand<bool>, IAudi
 
 public sealed class LogoutCommandHandler : IRequestHandler<LogoutCommand, bool>
 {
-    private readonly IRefreshTokenStore _refreshTokenStore;
+    private readonly IAuthenticationSessionService _sessions;
 
-    public LogoutCommandHandler(IRefreshTokenStore refreshTokenStore)
+    public LogoutCommandHandler(IAuthenticationSessionService sessions)
     {
-        _refreshTokenStore = refreshTokenStore;
+        _sessions = sessions;
     }
 
     public async Task<bool> Handle(LogoutCommand request, CancellationToken cancellationToken)
     {
-        GlobalUniqueId? logoutUserId = null;
-
-        if (!string.IsNullOrWhiteSpace(request.RefreshToken))
-        {
-            logoutUserId = await (_refreshTokenStore.GetUserIdAsync(request.RefreshToken, cancellationToken)).ConfigureAwait(false);
-            await (_refreshTokenStore.RemoveAsync(request.RefreshToken, cancellationToken)).ConfigureAwait(false);
-        }
+        var logoutUserId = await _sessions.CloseAsync(request.RefreshToken, cancellationToken).ConfigureAwait(false);
 
         request.AuditLog = new AuditLogRequest(
             ActorId: logoutUserId,

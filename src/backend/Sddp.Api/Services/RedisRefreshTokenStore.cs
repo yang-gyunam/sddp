@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.Extensions.Caching.Distributed;
 using Sddp.Abstractions.Interfaces;
 using Sddp.Abstractions.ValueObjects;
+using Sddp.Api.Security;
 using StackExchange.Redis;
 
 namespace Sddp.Api.Services;
@@ -18,15 +19,18 @@ public class RedisRefreshTokenStore : IRefreshTokenStore
     private readonly IDistributedCache _cache;
     private readonly IConnectionMultiplexer _redis;
     private readonly string _instanceName;
+    private readonly string _authKeyPrefix;
 
     public RedisRefreshTokenStore(
         IDistributedCache cache,
         IConnectionMultiplexer redis,
-        RedisCacheKeyPrefix keyPrefix)
+        RedisCacheKeyPrefix keyPrefix,
+        IConfiguration? configuration = null)
     {
         _cache = cache;
         _redis = redis;
         _instanceName = keyPrefix.Value;
+        _authKeyPrefix = DatabaseSessionGeneration.CachePrefix(KeyPrefix, configuration);
     }
 
     // Match Microsoft.Extensions.Caching.StackExchangeRedis's hash format so existing sessions
@@ -221,9 +225,9 @@ public class RedisRefreshTokenStore : IRefreshTokenStore
         return (DateTimeOffset.UtcNow.Add(ttl).Ticks, checked((long)Math.Ceiling(ttl.TotalMilliseconds)));
     }
 
-    private static string BuildKey(string refreshToken)
+    private string BuildKey(string refreshToken)
     {
-        return $"{KeyPrefix}{ComputeHash(refreshToken)}";
+        return $"{_authKeyPrefix}{ComputeHash(refreshToken)}";
     }
 
     private static string BuildUserGenerationKey(GlobalUniqueId userId)

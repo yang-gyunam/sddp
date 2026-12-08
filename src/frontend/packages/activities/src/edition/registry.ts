@@ -79,6 +79,27 @@ export type SpecChangeReviewProps = {
   previousId: string | null;
 };
 
+export type MemberCodeProposalComposerProps = {
+  tenantId: string;
+  projectId: string;
+  conversationId: string;
+  enabled?: boolean;
+  disabled: boolean;
+  onSubmit: (content: string) => Promise<boolean>;
+};
+
+type EditionTabRoute = (
+  canonicalPath: string,
+  canAccess: (projectId: string) => boolean,
+  openAccessDeniedTab: (
+    title: string,
+    icon: string,
+    path: string,
+    menu: string,
+    message: string
+  ) => void
+) => boolean;
+
 export type ProjectToolsExtensionProps = {
   projectId: string;
   members?: { userId: string; displayName: string; role: string }[];
@@ -121,6 +142,8 @@ export interface EditionSlots {
     scope: MemberReplyScope,
     reload: MemberReplyReload
   ) => MemberConversationReplies;
+  MemberCodeProposalComposer: LazyEditionComponent<MemberCodeProposalComposerProps>;
+  openMemberCodeProposalTab: EditionTabRoute;
   ConversationEvidenceSection: LazyEditionComponent<ConversationEvidenceContext>;
   ConversationCandidateModal: LazyEditionComponent<ConversationCandidateModalProps>;
   createProjectParticipantExtension: (scope: () => ParticipantScope) => ProjectParticipantExtension;
@@ -134,17 +157,7 @@ export interface EditionSlots {
   /** The Generation tab note naming the edition's generation tool. */
   GenerationToolNotice: LazyEditionComponent<Record<string, never>>;
   /** Opens a saved AI chat link (`canonicalPath`) in a tab; false when the path is not one. */
-  openSavedChatTab: (
-    canonicalPath: string,
-    canAccess: (projectId: string) => boolean,
-    openAccessDeniedTab: (
-      title: string,
-      icon: string,
-      path: string,
-      menu: string,
-      message: string
-    ) => void
-  ) => boolean;
+  openSavedChatTab: EditionTabRoute;
 }
 
 const slots: Partial<EditionSlots> = {};

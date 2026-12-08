@@ -160,12 +160,10 @@ public class UsersController : BaseApiController
     }
 
     [HttpGet("me")]
-    [ResourceScopeExempt("Personal resource keyed by the caller's own NameIdentifier claim, so no project or route id takes part in the decision.")]
+    [ResourceScopeExempt("Personal resource keyed by the caller's authenticated SDDP user ID, so no project or route id takes part in the decision.")]
     public async Task<IActionResult> GetCurrentUser()
     {
-        var userIdClaim = HttpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-
-        if (string.IsNullOrEmpty(userIdClaim) || !GlobalUniqueId.TryParse(userIdClaim, out var userId))
+        if (!TryGetUserId(out var userId))
         {
             return Unauthorized();
         }
@@ -340,12 +338,10 @@ public class UsersController : BaseApiController
     /// GET /api/users/me/preferences
     /// </summary>
     [HttpGet("me/preferences")]
-    [ResourceScopeExempt("Personal settings keyed by the caller's own NameIdentifier claim; no route id and no project take part in the decision.")]
+    [ResourceScopeExempt("Personal settings keyed by the caller's authenticated SDDP user ID; no route id and no project take part in the decision.")]
     public async Task<IActionResult> GetCurrentUserPreferences(CancellationToken cancellationToken)
     {
-        var userIdClaim = HttpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-
-        if (string.IsNullOrEmpty(userIdClaim) || !GlobalUniqueId.TryParse(userIdClaim, out var userId))
+        if (!TryGetUserId(out var userId))
         {
             return Unauthorized();
         }
@@ -364,16 +360,14 @@ public class UsersController : BaseApiController
     /// PUT /api/users/me/preferences
     /// </summary>
     [HttpPut("me/preferences")]
-    [ResourceScopeExempt("Personal settings keyed by the caller's own NameIdentifier claim, so a user can only ever write their own row.")]
+    [ResourceScopeExempt("Personal settings keyed by the caller's authenticated SDDP user ID, so a user can only ever write their own row.")]
     [MutationAuthorizationExempt("A user may update only their own preferences.")]
     [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> UpdateCurrentUserPreferences(
         [FromBody] UserPreferencesDto dto,
         CancellationToken cancellationToken)
     {
-        var userIdClaim = HttpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-
-        if (string.IsNullOrEmpty(userIdClaim) || !GlobalUniqueId.TryParse(userIdClaim, out var userId))
+        if (!TryGetUserId(out var userId))
         {
             return Unauthorized();
         }
@@ -392,12 +386,10 @@ public class UsersController : BaseApiController
     /// GET /api/users/me/notifications
     /// </summary>
     [HttpGet("me/notifications")]
-    [ResourceScopeExempt("Personal notification settings keyed by the caller's own NameIdentifier claim; no route id and no project take part.")]
+    [ResourceScopeExempt("Personal notification settings keyed by the caller's authenticated SDDP user ID; no route id and no project take part.")]
     public async Task<IActionResult> GetNotificationSettings(CancellationToken cancellationToken)
     {
-        var userIdClaim = HttpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-
-        if (string.IsNullOrEmpty(userIdClaim) || !GlobalUniqueId.TryParse(userIdClaim, out var userId))
+        if (!TryGetUserId(out var userId))
         {
             return Unauthorized();
         }
@@ -416,16 +408,14 @@ public class UsersController : BaseApiController
     /// PUT /api/users/me/notifications
     /// </summary>
     [HttpPut("me/notifications")]
-    [ResourceScopeExempt("Personal notification settings keyed by the caller's own NameIdentifier claim, so a user can only ever write their own row.")]
+    [ResourceScopeExempt("Personal notification settings keyed by the caller's authenticated SDDP user ID, so a user can only ever write their own row.")]
     [MutationAuthorizationExempt("A user may update only their own notification settings.")]
     [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> UpdateNotificationSettings(
         [FromBody] NotificationSettingsDto dto,
         CancellationToken cancellationToken)
     {
-        var userIdClaim = HttpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-
-        if (string.IsNullOrEmpty(userIdClaim) || !GlobalUniqueId.TryParse(userIdClaim, out var userId))
+        if (!TryGetUserId(out var userId))
         {
             return Unauthorized();
         }
@@ -444,16 +434,14 @@ public class UsersController : BaseApiController
     /// PUT /api/users/me/profile
     /// </summary>
     [HttpPut("me/profile")]
-    [ResourceScopeExempt("Personal profile keyed by the caller's own NameIdentifier claim, so a user can only ever write their own record.")]
+    [ResourceScopeExempt("Personal profile keyed by the caller's authenticated SDDP user ID, so a user can only ever write their own record.")]
     [MutationAuthorizationExempt("A user may update only their own profile.")]
     [Authorize(Policy = "NoAIWrite")]
     public async Task<IActionResult> UpdateCurrentUserProfile(
         [FromBody] UpdateProfileDto dto,
         CancellationToken cancellationToken)
     {
-        var userIdClaim = HttpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-
-        if (string.IsNullOrEmpty(userIdClaim) || !GlobalUniqueId.TryParse(userIdClaim, out var userId))
+        if (!TryGetUserId(out var userId))
         {
             return Unauthorized();
         }

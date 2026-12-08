@@ -13,7 +13,7 @@ import type {
 } from '../types';
 
 import { config } from '@sddp/shell/core';
-import { getAccessToken } from '@sddp/shell/auth/stores';
+import { getSessionHeaders } from '@sddp/shell/auth/stores';
 
 const API_PATH = '/api/employees';
 const API_BASE = `${config.getBaseApiUrl()}${API_PATH.startsWith('/api') ? API_PATH.slice(4) : API_PATH}`;
@@ -34,18 +34,17 @@ interface FetchOptions {
 }
 
 async function fetchWithAuth<T>(endpoint: string, options: FetchOptions): Promise<T> {
-  const accessToken = getAccessToken();
-  if (!accessToken) {
+  const { method = 'GET', body, tenantId, projectId } = options;
+  const sessionHeaders = getSessionHeaders(method);
+  if (!sessionHeaders) {
     throw new Error('Not authenticated');
   }
-
-  const { method = 'GET', body, tenantId, projectId } = options;
 
   const response = await fetch(endpoint, {
     method,
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
+      ...sessionHeaders,
       'X-Tenant-Id': tenantId,
       'X-Project-Id': projectId,
     },

@@ -105,6 +105,21 @@ deployment_dir="$(cd "$(dirname "$COMPOSE_FILE")" && pwd)"
 COMPOSE_FILE="$deployment_dir/$(basename "$COMPOSE_FILE")"
 [[ -f "$COMPOSE_FILE" ]] || { echo 'ERROR: deployment Compose file not found.' >&2; exit 1; }
 writer_roots=("$API_CONTAINER")
+compose_command=(docker compose -f "$COMPOSE_FILE")
+deployment_recovery="$ROOT_DIR/scripts/upgrade/deployment-recovery.py"
+if [[ ! -f "$deployment_recovery" ]]; then
+  deployment_recovery="$ROOT_DIR/scripts/upgrade/deployment-recovery.pro.py"
+fi
+attachment_writer=""
+attachment_database=""
+if [[ -f "$deployment_recovery" ]]; then
+  attachment="$(python3 "$deployment_recovery" describe "$deployment_dir" "$API_CONTAINER")"
+  if [[ -n "$attachment" ]]; then
+    read -r attachment_writer attachment_database attachment_layer <<< "$attachment"
+    writer_roots+=("$attachment_writer")
+    compose_command+=(-f "$deployment_dir/$attachment_layer")
+  fi
+fi
 gitea_present=false
 if [[ -n "$gitea_override" ]] || docker inspect "$GITEA_CONTAINER" >/dev/null 2>&1; then
   gitea_present=true
@@ -244,6 +259,11 @@ if [[ "$(db_query "SELECT to_regclass('public.schema_migrations') IS NOT NULL")"
   installed_schema_version="$(db_query "SELECT COALESCE(max(version)::text, '') FROM public.schema_migrations")"
 fi
 database_size_bytes="$(db_query "SELECT pg_database_size(current_database())")"
+deployment_attachment=""
+if [[ -n "$attachment_writer" ]]; then
+  deployment_attachment="$(python3 "$deployment_recovery" capture "$deployment_dir" "$BACKUP_DIR" "$API_CONTAINER" \
+    "$attachment_writer" "$attachment_database")"
+fi
 
 echo "[upgrade-backup] archiving stopped service files"
 archive_api_data "$BACKUP_DIR/files/api-data.tar"
@@ -264,12 +284,13 @@ writers_after="$(writer_snapshot | LC_ALL=C sort -u)"
 }
 
 echo "[upgrade-backup] collecting docker metadata"
-docker compose -f "$COMPOSE_FILE" ps --format json > "$BACKUP_DIR/docker/docker-compose-ps.jsonl"
-docker compose -f "$COMPOSE_FILE" images > "$BACKUP_DIR/docker/docker-images.txt"
-docker compose -f "$COMPOSE_FILE" config > "$BACKUP_DIR/docker/docker-compose-resolved.yaml"
-docker compose -f "$COMPOSE_FILE" config --format json > "$BACKUP_DIR/docker/docker-compose-resolved.json"
+"${compose_command[@]}" ps --format json > "$BACKUP_DIR/docker/docker-compose-ps.jsonl"
+"${compose_command[@]}" images > "$BACKUP_DIR/docker/docker-images.txt"
+"${compose_command[@]}" config > "$BACKUP_DIR/docker/docker-compose-resolved.yaml"
+"${compose_command[@]}" config --format json > "$BACKUP_DIR/docker/docker-compose-resolved.json"
 
 inspect_containers=("$DB_CONTAINER" "$API_CONTAINER")
+if [[ -n "$attachment_writer" ]]; then inspect_containers+=("$attachment_writer" "$attachment_database"); fi
 if [[ "$gitea_present" == true ]]; then inspect_containers+=("$GITEA_CONTAINER"); fi
 if docker inspect "$FRONT_CONTAINER" >/dev/null 2>&1; then
   inspect_containers+=("$FRONT_CONTAINER")
@@ -293,13 +314,13 @@ created_at="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
 
 python3 - "$BACKUP_DIR/backup-manifest.json" "$created_at" "$BACKUP_DIR" "$git_commit" "$ROOT_DIR" \
   "$DB_CONTAINER" "$POSTGRES_DB" "$POSTGRES_USER" "$db_image" "$db_image_id" \
-  "$api_image" "$api_image_id" "$front_image" "$front_image_id" "$gitea_present" "$GITEA_CONFIG_PATH" "$deployment_dir" "$API_CONTAINER" "$FRONT_CONTAINER" "$GITEA_CONTAINER" "$checkpoint_at" "$writers_before" "$fence_generation" "$installed_schema_version" "$database_size_bytes" <<'PYJSON'
+  "$api_image" "$api_image_id" "$front_image" "$front_image_id" "$gitea_present" "$GITEA_CONFIG_PATH" "$deployment_dir" "$API_CONTAINER" "$FRONT_CONTAINER" "$GITEA_CONTAINER" "$checkpoint_at" "$writers_before" "$fence_generation" "$installed_schema_version" "$database_size_bytes" "$deployment_attachment" <<'PYJSON'
 import json, sys
 from pathlib import Path
 from xml.etree import ElementTree
 (path, created, backup, commit, root, container, db, user, db_image, db_id,
  api_image, api_id, front_image, front_id, gitea, gitea_config_path, deployment_dir, api_container, front_container, gitea_container, checkpoint, writer_rows, fence_generation,
- schema_version, database_size) = sys.argv[1:]
+ schema_version, database_size, deployment_attachment) = sys.argv[1:]
 writers = [dict(zip(('state', 'name', 'id', 'startedAt', 'finishedAt'), row.split())) for row in writer_rows.splitlines()]
 files = {'apiData': 'files/api-data.tar'}
 if gitea == 'true':
@@ -310,11 +331,14 @@ build_props = root / 'src/backend/Directory.Build.props'
 edition = json.loads(edition_file.read_text())['edition'] if edition_file.is_file() else None
 release = ElementTree.parse(build_props).findtext('./PropertyGroup/Version') if build_props.is_file() else None
 with open(path, 'w') as output:
-    json.dump(dict(edition=edition, release=release, checkpointAt=checkpoint, writerFenceGeneration=fence_generation or None, checkedWriters=writers, createdAt=created, backupDir=backup, gitCommit=commit,
+    manifest = dict(edition=edition, release=release, checkpointAt=checkpoint, writerFenceGeneration=fence_generation or None, checkedWriters=writers, createdAt=created, backupDir=backup, gitCommit=commit,
         deploymentDir=deployment_dir, containers=dict(api=api_container,front=front_container,gitea=gitea_container), database=dict(container=container, name=db, user=user, dumpFile=f'db/{db}.dump', schemaFile=f'db/{db}-schema.sql', sizeBytes=int(database_size)),
         installedRelease=dict(schemaVersion=int(schema_version) if schema_version else None, apiImageId=api_id or None),
         files=files, fileSources=dict(giteaConfig=gitea_config_path) if gitea == 'true' else {}, writersStopped=True,
-        images=dict(db=dict(name=db_image,id=db_id),api=dict(name=api_image,id=api_id),front=dict(name=front_image,id=front_id))), output, indent=2)
+        images=dict(db=dict(name=db_image,id=db_id),api=dict(name=api_image,id=api_id),front=dict(name=front_image,id=front_id)))
+    if deployment_attachment:
+        manifest['deploymentAttachment'] = json.loads(deployment_attachment)
+    json.dump(manifest, output, indent=2)
 PYJSON
 
 checksum_cmd="$(checksum_bin)"

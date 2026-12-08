@@ -8,7 +8,7 @@ namespace Sddp.Operations.Cli;
 
 internal static class BackupCommands
 {
-    internal static Command CreateCommand()
+    internal static Command CreateCommand(Func<string, int>? validateRecoveryInstallation)
     {
         const string route = "/api/admin/recovery-jobs";
         var group = new Command("backup", "Queue server backups and inspect host recovery jobs.");
@@ -18,6 +18,14 @@ internal static class BackupCommands
             { ArgumentHelpName = "tenant-id" };
         group.AddGlobalOption(server);
         group.AddGlobalOption(tenant);
+
+        var restore = CreateRestoreCommand(validateRecoveryInstallation);
+        restore.AddValidator(result =>
+        {
+            if (result.FindResultFor(server) is not null || result.FindResultFor(tenant) is not null)
+                result.ErrorMessage = "Use --installation and --target for an offline restore.";
+        });
+        var credentials = OperationsApi.ConfigureCredentials(group, restore);
 
         var list = new Command("jobs", "List recent backup and verification jobs.");
         list.SetHandler(async (InvocationContext context) => context.ExitCode = await Send(context, HttpMethod.Get, route, null, true));
@@ -55,12 +63,6 @@ internal static class BackupCommands
                 : await Enqueue(context, "verify", target);
         });
         group.AddCommand(verify);
-        var restore = CreateRestoreCommand();
-        restore.AddValidator(result =>
-        {
-            if (result.FindResultFor(server) is not null || result.FindResultFor(tenant) is not null)
-                result.ErrorMessage = "Use --installation and --target for an offline restore.";
-        });
         group.AddCommand(restore);
         return group;
 
@@ -78,11 +80,11 @@ internal static class BackupCommands
             var operatorTenant = context.ParseResult.GetValueForOption(tenant);
             if (address is null || operatorTenant == Guid.Empty)
                 return Task.FromResult(OperationsApi.Fail(2, "Online backup commands require --server and --tenant."));
-            return OperationsApi.InvokeAsync(context, address, operatorTenant, method, path, body, "Backup job", array);
+            return OperationsApi.InvokeAsync(context, address, operatorTenant, method, path, body, "Backup job", array, credentials);
         }
     }
 
-    private static Command CreateRestoreCommand()
+    private static Command CreateRestoreCommand(Func<string, int>? validateRecoveryInstallation)
     {
         var restore = new Command("restore", "Plan or apply an offline server restore on the recovery host.");
         var installation = new Option<DirectoryInfo>("--installation", "Trusted recovery installation directory.")
@@ -121,6 +123,12 @@ internal static class BackupCommands
             if (!File.Exists(tool))
             {
                 context.ExitCode = OperationsApi.Fail(4, "The recovery installation does not contain the host restore tool.");
+                return;
+            }
+
+            if (validateRecoveryInstallation?.Invoke(root) is int editionResult && editionResult != 0)
+            {
+                context.ExitCode = editionResult;
                 return;
             }
 

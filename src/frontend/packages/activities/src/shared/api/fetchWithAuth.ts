@@ -5,8 +5,8 @@
 
 import { config } from '@sddp/shell/core';
 import {
-  getAccessToken,
   getAuthState,
+  getSessionHeaders,
   refreshToken,
   type RefreshOutcome,
 } from '@sddp/shell/auth/stores';
@@ -35,7 +35,7 @@ export interface FetchOptions {
   /** Optional: If not provided, will be auto-resolved from auth state */
   tenantId?: string;
   projectId?: string;
-  /** Optional synchronous scope/actor check, repeated immediately before every HTTP attempt. */
+  /** Optional synchronous scope/actor check before dispatch and session recovery. */
   beforeDispatch?: () => void;
 }
 
@@ -87,7 +87,8 @@ export function isApiAccessFailure(error: unknown): boolean {
   );
 }
 
-function tryRefreshToken(): Promise<RefreshOutcome> {
+function tryRefreshToken(options: FetchOptions): Promise<RefreshOutcome> {
+  options.beforeDispatch?.();
   return refreshToken();
 }
 
@@ -104,7 +105,7 @@ function refreshFailure(outcome: RefreshOutcome): Error {
 
 /**
  * Execute a fetch request with the given headers.
- * Extracted to allow retry with fresh token.
+ * Extracted to allow retry after refreshing the session.
  */
 function doFetch(
   endpoint: string,
@@ -124,17 +125,24 @@ function doFetch(
 }
 
 /**
- * Build request headers with current auth token and tenant context.
+ * Build request headers with current session and tenant context.
  */
-function buildHeaders(options: FetchOptions, accessToken: string): Record<string, string> {
+function buildHeaders(
+  options: FetchOptions,
+  sessionHeaders: Record<string, string>
+): Record<string, string> {
   const tenantId = options.tenantId || getAuthState().user?.tenantId || '';
   if (!tenantId) {
     throw new Error('No tenant ID available');
   }
 
+  const protectedHeaders = ['authorization', 'x-csrf-token', 'x-tenant-id', 'x-project-id'];
+  const extraHeaders = Object.entries(options.headers ?? {}).filter(
+    ([name]) => !protectedHeaders.includes(name.toLowerCase())
+  );
   const headers: Record<string, string> = {
-    ...options.headers,
-    Authorization: `Bearer ${accessToken}`,
+    ...Object.fromEntries(extraHeaders),
+    ...sessionHeaders,
     'X-Tenant-Id': tenantId,
   };
 
@@ -151,21 +159,21 @@ function buildHeaders(options: FetchOptions, accessToken: string): Record<string
 }
 
 async function getAuthenticatedHeaders(options: FetchOptions): Promise<Record<string, string>> {
-  let accessToken = getAccessToken();
+  let sessionHeaders = getSessionHeaders(options.method);
 
-  if (!accessToken) {
-    const outcome = await tryRefreshToken();
+  if (!sessionHeaders) {
+    const outcome = await tryRefreshToken(options);
     if (outcome !== 'authenticated') {
       throw refreshFailure(outcome);
     }
 
-    accessToken = getAccessToken();
-    if (!accessToken) {
-      throw new AuthExpiredError('Session refresh did not provide an access token.');
+    sessionHeaders = getSessionHeaders(options.method);
+    if (!sessionHeaders) {
+      throw new AuthExpiredError('Could not establish an authenticated session.');
     }
   }
 
-  return buildHeaders(options, accessToken);
+  return buildHeaders(options, sessionHeaders);
 }
 
 /**
@@ -184,11 +192,11 @@ async function parseErrorResponse(response: Response): Promise<{
 
 /**
  * Make an authenticated API request.
- * Automatically includes JWT token, tenant and project context headers.
+ * Automatically includes session, tenant and project context headers.
  * If tenantId is omitted, it will be auto-resolved from auth state.
  * If projectId is omitted, X-Project-Id header is not sent (global query).
  *
- * On 401 Unauthorized: automatically attempts token refresh and retries once.
+ * On 401 Unauthorized: refreshes the session and retries once.
  * If refresh fails, throws AuthExpiredError and clears auth state.
  */
 export async function fetchWithAuth<T>(endpoint: string, options: FetchOptions = {}): Promise<T> {
@@ -198,11 +206,10 @@ export async function fetchWithAuth<T>(endpoint: string, options: FetchOptions =
   options.beforeDispatch?.();
   const response = await doFetch(endpoint, method, headers, body, formData, options.signal);
 
-  // 401 Unauthorized → attempt token refresh and retry once
+  // 401 Unauthorized → refresh the session and retry once
   if (response.status === 401) {
-    const outcome = await tryRefreshToken();
+    const outcome = await tryRefreshToken(options);
     if (outcome === 'authenticated') {
-      // Retry with fresh token
       const retryHeaders = await getAuthenticatedHeaders(options);
       options.beforeDispatch?.();
       const retryResponse = await doFetch(

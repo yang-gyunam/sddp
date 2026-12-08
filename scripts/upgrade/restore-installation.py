@@ -21,6 +21,8 @@ from xml.etree import ElementTree
 TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent.parent
 OFFSITE = runpy.run_path(str(TOOLS / 'offsite-backup.py'))
+RECOVERY_EXTENSION = next((path for path in (TOOLS / 'deployment-recovery.py', TOOLS / 'deployment-recovery.pro.py')
+                           if path.is_file()), None)
 SYSTEM_DATABASES = {'postgres', 'template0', 'template1'}
 
 
@@ -52,6 +54,12 @@ def executable(value):
     if not path.is_absolute() or not path.is_file() or not os.access(path, os.X_OK):
         raise ValueError('Expected an absolute executable on the recovery host')
     return str(path)
+
+
+def deployment_recovery():
+    if RECOVERY_EXTENSION is None:
+        raise ValueError('Use the recovery tools for the recorded deployment attachment')
+    return runpy.run_path(str(RECOVERY_EXTENSION))
 
 
 def fence_status(fence, container, user, database):
@@ -143,7 +151,7 @@ def prepare(generation, target):
         listing = command('docker', 'exec', '-i', identity, 'pg_restore', '--list', stdin=stream, capture=True)
     if not re.search(rf'^;[ \t]+dbname:[ \t]+{re.escape(database)}$', listing, re.M):
         raise ValueError('Dump database name does not match the backup manifest')
-    return {
+    plan = {
         'edition': edition, 'release': release, 'checkpointAt': manifest['checkpointAt'],
         'generation': Path(manifest['backupDir']).name,
         'manifestSha256': OFFSITE['digest'](generation / 'backup-manifest.json'),
@@ -152,6 +160,17 @@ def prepare(generation, target):
         'dbImage': container['Image'], 'postgresUser': user, 'database': database,
         'assets': assets, 'writerFenceCheck': fence, 'writerFenceGeneration': fence_generation,
     }
+    if attachment := manifest.get('deploymentAttachment'):
+        plan['deploymentAttachment'] = deployment_recovery()['restore_plan'](
+            generation, target.get('deploymentAttachment'), attachment, ROOT, identity, backed_up,
+            fence_status, executable, pg_query, command)
+        destination = Path(plan['deploymentAttachment']['destination'])
+        if any(destination == asset or destination in asset.parents or asset in destination.parents
+               for asset in destinations):
+            raise ValueError('Deployment attachment and application volume paths must be distinct')
+    elif 'deploymentAttachment' in target:
+        raise ValueError('This backup has no deployment attachment to restore')
+    return plan
 
 
 def apply(plan, generation, state_dir):
@@ -161,6 +180,8 @@ def apply(plan, generation, state_dir):
     state_file = state_dir / 'restore.json'
     temporary = state_file.with_suffix('.tmp')
     started = datetime.now(timezone.utc).isoformat()
+    attachment = plan.get('deploymentAttachment')
+    extension = deployment_recovery() if attachment else None
 
     def status(state, reason=None):
         record = {'state': state, 'plan': plan, 'startedAt': started,
@@ -178,6 +199,8 @@ def apply(plan, generation, state_dir):
             raise ValueError('Recovery database container restarted during the restore')
         if fence_status(fence, identity, user, database) != plan['writerFenceGeneration']:
             raise ValueError('Writer fence generation changed during the restore')
+        if extension is not None:
+            extension['require_fence'](attachment, fence_status)
 
     status('running')
     try:
@@ -187,6 +210,11 @@ def apply(plan, generation, state_dir):
         with (generation / f'db/{database}.dump').open('rb') as stream:
             command('docker', 'exec', '-i', identity, 'pg_restore', '-U', user,
                     '--create', '-d', 'postgres', '--exit-on-error', stdin=stream)
+        if extension is not None:
+            require_fence()
+            metadata = json_file(generation / 'backup-manifest.json')['deploymentAttachment']
+            extension['restore_apply'](attachment, generation, metadata, identity, user, database,
+                                       fence_status, pg_query, command)
         for asset in plan['assets'].values():
             require_fence()
             output = new_path(asset['destination'])
@@ -260,8 +288,10 @@ def main():
         protected = args.generation.resolve() if args.generation else None
         if protected and protected in state.parents:
             raise ValueError('Recovery state must stay outside the backup generation')
-        for asset in plan['assets'].values():
-            output = Path(asset['destination'])
+        outputs = [Path(asset['destination']) for asset in plan['assets'].values()]
+        if attachment := plan.get('deploymentAttachment'):
+            outputs.append(Path(attachment['destination']))
+        for output in outputs:
             if output == state or output in state.parents or state in output.parents:
                 raise ValueError('Recovery state and restored volume paths must be distinct')
             if protected and protected in output.parents:

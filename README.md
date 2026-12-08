@@ -1,32 +1,88 @@
 # SDDP — Spec-Driven Design Platform
 
-> Understand the decision behind the code.
+**Code shows what your team built. SDDP remembers why.**
 
-Six months later, the code is still there. Is the reason behind it?
+Six months later, who can explain why a refund works the way it does? The discussion is in chat,
+the rule is in a document, and the code is somewhere else. SDDP keeps the conversation, the
+requirement, the spec and the code linked in one workspace, so anyone can follow the trail.
 
-SDDP is a self-hosted workspace that connects conversations, requirements, specs, tasks and repository files. Follow a decision into implementation—or open a file and find the agreement, work and discussion behind it.
+![Following a refund decision from a team chat to the requirement, the spec and PaymentService.cs](docs/assets/readme/01-decision-trail.gif)
 
-**People decide. Specs preserve the agreement. The context stays connected.**
+<sub>Recorded in SDDP 0.5.0. The other workspace recordings show 0.11.0 unless noted.</sub>
 
-[Get started](#quick-start) · [Explore Files](#start-with-a-file-find-the-context) · [Public guide](docs/public-guide.md) · [Release notes](RELEASE.md)
+**Free and open source (Apache-2.0) · Runs on your own machine · Sample projects included**
 
-## Follow a Decision into Implementation
+[Try it now](#quick-start) · [See more](#see-it-in-action) · [Install for a team](#install-for-your-team) · [Public guide](docs/public-guide.md)
 
-“Should a partial refund use a percentage or a fixed amount?”
+## Quick Start
 
-The answer starts in a conversation. In SDDP, the team can carry that agreement into a requirement, review the spec, and link the implementation artifact. The next person can follow the same trail.
+You need **Make and Docker with Compose v2**. Use Git if you want to check out the release tag.
 
-![The OnBrick demo follows a partial-refund discussion into its requirement, spec and linked artifact in SDDP 0.5.0](docs/assets/readme/01-decision-trail.gif)
+**1. Start SDDP**
 
-- **Keep the reasoning.** Record proposals, objections and decisions alongside the work they inform.
-- **Make agreement explicit.** Review and approve specs, then lock them when the team is ready.
-- **Keep implementation in context.** Link artifacts and tasks to specs, and inspect artifact status and content-hash verification.
+Start in the unpacked Free 0.11.0 distribution. Before the public tag is available, use the
+supplied 0.11.0 candidate. Once published, the source for this guide can also be checked out with
+`git clone --branch v0.11.0 https://github.com/yang-gyunam/sddp.git`. Run the following from
+the release root, where `sddp.config.json` and `docker-compose.yml` are located.
 
-These are explicit links maintained by the team. They preserve traceability; they do not prove that code satisfies every requirement.
+```bash
+make docker-setup
+```
 
-## Start with a File. Find the Context.
+The first run downloads and builds the images, so allow some time. When you see
+`SDDP is ready`, it is running.
 
-New in **0.5.0**, the Git File Viewer brings the repository into the project workspace. Search file names and paths across the whole repository, including unopened folders, then read the file with its context beside it.
+**2. Load the demo project shown on this page**
+
+```bash
+docker compose exec -T sddp-db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /scripts/demo/onbrick-seed.sql'
+```
+
+Use this on a new trial installation only. Running it again resets the demo project.
+
+**3. Open [http://localhost:9010](http://localhost:9010)** and sign in as `minjun.park` with
+password `Test@123!`.
+
+### Your first five minutes
+
+In the **OnBrick Payment System** project, find out why refunds work the way they do:
+
+1. **Conversations → #design-review**: read how the team settled on two kinds of refund.
+2. **Requirements → `REQ-PAY-001-3`**: see the rule they approved.
+3. **Specs → `SPEC-PAY-001`**: see the design, then choose **More actions (…) → Doc** to read it as a printable document.
+
+| Next | Run |
+| --- | --- |
+| Stop and keep your data | `docker compose stop` |
+| Start again | `docker compose up -d --wait sddp-db sddp-redis sddp-api sddp-front` |
+| Something went wrong | `docker compose logs --tail 50 sddp-api sddp-front`, then see [troubleshooting](docs/public-guide.md#quick-start-docker-only) |
+
+If setup reports a port conflict, resolve it on the host first. If setup already prepared the
+database and stopped while starting the API or web service, use **Start again** above. Run
+`make docker-setup` again only if the application database is still empty.
+
+The demo uses well-known passwords and listens only on your computer. Keep it that way, and
+[install for your team](#install-for-your-team) when you are ready to share.
+
+## See it in action
+
+### Keep two records open side by side
+
+Does the design cover what was asked for? Choose **Split Right** to read the spec next to its
+requirement, and drag the divider to give either one more room.
+
+![Using Split Right in Free 0.11.0 to compare SPEC-PAY-001 and REQ-PAY-001 as documents](docs/assets/readme/03-workspace-panels.gif)
+
+### Read a record as a document
+
+Turn any spec in your review into a clean A4 document with a table of contents, ready to print or
+save as PDF. Choose **More actions (…) → Doc**.
+
+![Opening SPEC-PAY-001 in its own Doc tab and finding References in the three-page A4 document](docs/assets/readme/04-document-review.gif)
+
+### Start with a file. Find the context.
+
+The Git File Viewer brings the repository into the project workspace. Search file names and paths across the whole repository, including unopened folders, then read the file with its context beside it.
 
 | Beside each file | What you can find |
 | --- | --- |
@@ -55,36 +111,25 @@ Files is read-only in this release. File editing, branch switching and before/af
 
 This repository is the **Free edition**, licensed under Apache-2.0. It supports public repositories without authentication. AI assistance, semantic search and code-generation tools are not included; optional Whisper transcription runs locally.
 
-## Quick Start
+## Install for your team
 
-**Upgrading an existing installation?** Follow the [version-specific upgrade steps](RELEASE.md#upgrade-precautions) before starting the updated API.
-
-### Prerequisites
-
-- Git, Docker with Docker Compose v2, Make and a POSIX-compatible shell
-- For local frontend development/tests: Node.js from `.nvmrc` (22.23.5) and npm
-- For local backend builds: .NET SDK pinned in [global.json](global.json)
-- For the optional Whisper warmup command: curl and Python 3
-
-### Docker-Only Setup
-
-From the cloned repository, run:
+Use the SDDP command-line tool on a server with HTTPS, your own passwords and an empty database.
+It also runs backups later. You need Docker with Compose v2, a POSIX shell and the .NET SDK
+pinned in [global.json](global.json).
 
 ```bash
-make docker-setup
+dotnet pack src/backend/Sddp.Operations.Cli -c Release -o ./cli-packages
+dotnet tool install Sddp.Operations.Cli --tool-path ./cli --source ./cli-packages --version 0.11.0
+./cli/sddp-cli install --help
 ```
 
-This command starts PostgreSQL and Redis, provisions and seeds the empty database, and waits
-for the API and web service. Open `http://localhost:9010` after startup. Evaluation accounts are defined in
-[scripts/db/provision-test.sql](scripts/db/provision-test.sql); OnBrick has separate scenario accounts.
-The Compose profile uses loopback ports and public evaluation credentials. Do not use these
-credentials or seed data in production. See [upgrade precautions](RELEASE.md#upgrade-precautions)
-before upgrading. For an already initialized evaluation database, see [restart and troubleshooting](docs/public-guide.md#quick-start-docker-only).
+Prepare the production settings **before** running the install: follow
+[Install on a production host](docs/public-guide.md#install-on-a-production-host).
+Already running SDDP? Follow the [upgrade steps](RELEASE.md) before starting the new version.
 
-Docker builds install the frontend dependencies and use the .NET SDK inside containers.
-Host Node.js and .NET are needed only for local development.
+## Optional extras
 
-Optional — speech-to-text for conversation messages (local Whisper):
+Speech-to-text for conversation messages (local Whisper):
 
 ```bash
 docker compose up -d sddp-whisper
@@ -93,7 +138,7 @@ make whisper-warmup    # one-time model download (~460MB)
 
 For logs and traces in a dashboard, you can also start the
 [optional Aspire Dashboard](docs/public-guide.md#optional-telemetry-dashboard).
-It is not required to run SDDP and is not started by the Quick Start commands above.
+Quick Start does not start it.
 
 ### Local Frontend Development (Optional)
 
@@ -169,6 +214,9 @@ make test
 make lint
 ```
 
+<details>
+<summary>What the included tests cover</summary>
+
 The public repository includes a **limited test subset**, not full product acceptance tests.
 The paths below are relative to `src/frontend/packages/`. Run `make` from the repository
 root and the listed `npm` commands from `src/frontend`.
@@ -192,8 +240,11 @@ older headed showcase configurations use global setup that clears the evaluation
 instance and creates or updates an E2E project. Use disposable services for those commands.
 Passing these checks does not establish that all SDDP features work.
 
+</details>
+
 ## Contributing
 
+Questions, bug reports and ideas are welcome in [Issues](https://github.com/yang-gyunam/sddp/issues).
 Issues and pull requests are reviewed on a best-effort basis.
 
 ## License

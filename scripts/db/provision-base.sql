@@ -3643,18 +3643,21 @@ ON CONFLICT (id) DO UPDATE SET
 
 -- -----------------------------------------------------------------------------
 -- System Users
--- : BCrypt (Admin@123!)
--- BCrypt WorkFactor=12
 -- -----------------------------------------------------------------------------
+-- Use the evaluation BCrypt hash when the installer does not supply one.
+\if :{?sddp_initial_admin_hash}
+\else
+\set sddp_initial_admin_hash '$2a$12$XwvXx1/2jN3GoZ16iFGX5eoDKUIlhzPcdBbq8JyhlgxZdIHENFjhS'
+\endif
+
 INSERT INTO users (id, person_id, username, email, password_hash, display_name, is_ai, is_email_verified)
 VALUES
  -- admin
- -- : Admin@123! (BCrypt WorkFactor=12)
  ('00000000-0000-0000-0005-000000000001',
  '00000000-0000-0000-0004-000000000001',
  'admin',
  'admin@sddp.local',
- '$2a$12$XwvXx1/2jN3GoZ16iFGX5eoDKUIlhzPcdBbq8JyhlgxZdIHENFjhS', -- Admin@123!
+ :'sddp_initial_admin_hash',
  'System Administrator',
  FALSE,
  TRUE)
@@ -3663,7 +3666,6 @@ ON CONFLICT (id) DO UPDATE SET
  username = EXCLUDED.username,
  email = EXCLUDED.email,
  display_name = EXCLUDED.display_name,
- password_hash = EXCLUDED.password_hash,
  is_ai = EXCLUDED.is_ai,
  is_email_verified = EXCLUDED.is_email_verified,
  updated_at = NOW();

@@ -5,6 +5,15 @@ namespace Sddp.Infrastructure.Services;
 
 public static class GitProcessCredentials
 {
+    internal static void IsolateEnvironment(ProcessStartInfo start)
+    {
+        foreach (var key in start.Environment.Keys.ToArray())
+            if (key.StartsWith("GIT_", StringComparison.OrdinalIgnoreCase) &&
+                !key.Equals("GIT_SSL_CAINFO", StringComparison.OrdinalIgnoreCase) &&
+                !key.Equals("GIT_SSL_CAPATH", StringComparison.OrdinalIgnoreCase))
+                start.Environment.Remove(key);
+    }
+
     public static void Configure(ProcessStartInfo start, GitRemoteAccess? access)
     {
         start.Environment["GIT_TERMINAL_PROMPT"] = "0";

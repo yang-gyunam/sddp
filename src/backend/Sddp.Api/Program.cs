@@ -34,15 +34,29 @@ Log.Logger = new LoggerConfiguration()
 
 var serverConfigOptions = args.Where(ServerConfigurationPreflight.IsOption).ToArray();
 var checkingServerConfig = serverConfigOptions.Length != 0;
+var preparingInitialAdmin = args.FirstOrDefault() == InitialAdminPassword.Command;
 try
 {
-    var builder = WebApplication.CreateBuilder(checkingServerConfig
+    Func<WebApplicationBuilder, Task<int>>? editionCommand = null;
+    ConfigureEditionStartupCommand(args, ref editionCommand);
+    var builder = WebApplication.CreateBuilder(preparingInitialAdmin || editionCommand is not null ? [] : checkingServerConfig
         ? args.Where(argument => !ServerConfigurationPreflight.IsOption(argument)).ToArray()
         : args);
     // Before DistributionInfo reads the feature flags: an edition may add its own settings file.
     ConfigureEditionConfiguration(builder);
     // After every settings source: PostgreSQL connections skip the blocking GSSAPI probe unless configured.
     DatabaseConnectionDefaults.Apply(builder.Configuration);
+    if (preparingInitialAdmin)
+    {
+        Environment.ExitCode = await InitialAdminPassword.PrepareAsync(args.AsMemory(1), builder);
+        return;
+    }
+    if (editionCommand is not null)
+    {
+        Environment.ExitCode = await editionCommand(builder);
+        return;
+    }
+
     var distribution = Sddp.Api.Configuration.DistributionInfo.Load(builder.Configuration);
     var availabilityIssue = HighAvailabilityConfiguration.Validate(builder.Configuration, distribution, out var highAvailability);
 
@@ -98,11 +112,8 @@ try
 
     ProductionSecretGuard.EnsureSafe(builder.Environment, builder.Configuration);
 
-    builder.Services.AddActiveUserProtection(builder.Environment);
+    builder.Services.AddSddpAuthentication(builder.Configuration, builder.Environment);
     builder.Services.AddSensitiveReadMonitoring(builder.Environment);
-
-    // JWT authentication
-    builder.Services.AddJwtAuthentication(builder.Configuration);
 
     // Authorization policies (role- and permission-based)
     builder.Services.AddAuthorizationPolicies();
@@ -118,20 +129,11 @@ try
     // Swagger/OpenAPI
     builder.Services.AddSwaggerDocumentation();
 
-    // Refresh token storage (Redis first). Replaced by the factory in the Testing environment.
+    // Shared Redis infrastructure. Test hosts supply their own stores.
     if (!builder.Environment.IsEnvironment("Testing"))
     {
-        builder.Services.AddTokenStorage(builder.Configuration);
+        builder.Services.AddRedisInfrastructure(builder.Configuration);
     }
-
-    // JWT service
-    builder.Services.AddScoped<IJwtService, JwtService>();
-
-    // Password Hasher (BCrypt)
-    builder.Services.AddScoped<IPasswordHasher, BcryptPasswordHasher>();
-
-    // Login IP rate limiting and account lockout policy
-    builder.Services.AddAuthenticationSecurity(builder.Configuration);
 
     // Tenant context (multi-tenant)
     builder.Services.AddScoped<ITenantContext, TenantContext>();
@@ -306,8 +308,10 @@ try
     app.MapControllers();
 
     // SignalR Hubs
-    app.MapHub<ConversationHub>("/hubs/conversation").RequireCors("DefaultPolicy");
-    app.MapHub<DashboardHub>("/hubs/dashboard").RequireCors("DefaultPolicy");
+    app.MapHub<ConversationHub>("/hubs/conversation", options => ConfigureEditionHubTransport(app, options))
+        .RequireCors("DefaultPolicy");
+    app.MapHub<DashboardHub>("/hubs/dashboard", options => ConfigureEditionHubTransport(app, options))
+        .RequireCors("DefaultPolicy");
 
     // API information endpoint (dynamic version: Assembly InformationalVersion)
     var appVersion = Assembly.GetExecutingAssembly()
@@ -350,6 +354,7 @@ public partial class Program
     // Pro/Program.Pro.cs. Without an implementation the compiler drops each call, so the Free edition
     // ships this file unchanged.
     static partial void ConfigureEditionConfiguration(WebApplicationBuilder builder);
+    static partial void ConfigureEditionStartupCommand(string[] args, ref Func<WebApplicationBuilder, Task<int>>? command);
     static partial void ConfigureEditionPipeline(IServiceCollection services);
     static partial void ConfigureEditionHighAvailability(WebApplicationBuilder builder, ISignalRServerBuilder signalR,
         ref Action<SchedulerBuilder.PersistentStoreOptions>? configureCluster);
@@ -357,4 +362,5 @@ public partial class Program
         Sddp.Api.Configuration.DistributionInfo distribution, ref Action<IServiceCollection, IConfiguration>? aiModule);
     static partial void ConfigureEditionDiagnostics(WebApplicationBuilder builder);
     static partial void ConfigureEditionHealth(WebApplicationBuilder builder, Sddp.Api.Configuration.DistributionInfo distribution);
+    static partial void ConfigureEditionHubTransport(WebApplication app, Microsoft.AspNetCore.Http.Connections.HttpConnectionDispatcherOptions options);
 }

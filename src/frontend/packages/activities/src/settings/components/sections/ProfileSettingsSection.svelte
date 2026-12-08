@@ -20,6 +20,7 @@
     PRESET_AVATARS,
     AVATAR_HEX_COLORS,
   } from '@sddp/shell';
+  import { authStore } from '@sddp/shell/auth/stores';
   import { IconButton, Input, Button, Spinner } from '@sddp/ui';
   import { getSettingsService } from '../../services/SettingsService';
   import SettingsService from '../../services/SettingsService';
@@ -311,50 +312,58 @@
         <!-- ================================================================ -->
         <SettingGroupHeader id="section-security" title="Security" />
 
-        <SettingItem
-          category="Security"
-          title="Change Password"
-          description="Update your password. Requires at least 8 characters with uppercase, lowercase, digit, and special character."
-        >
-          <fieldset class="contents">
-            <legend class="sr-only">Change Password</legend>
-            <div class="flex flex-col gap-3">
-              <Input
-                type="password"
-                placeholder="Current password"
-                bind:value={currentPassword}
-                disabled={changingPassword}
-                autocomplete="current-password"
-              />
-              <Input
-                type="password"
-                placeholder="New password"
-                bind:value={newPassword}
-                disabled={changingPassword}
-                autocomplete="new-password"
-              />
-              <Input
-                type="password"
-                placeholder="Confirm new password"
-                bind:value={confirmPassword}
-                disabled={changingPassword}
-                autocomplete="new-password"
-              />
-              {#if passwordError}
-                <p class="text-xs text-[var(--color-error-600)]">{passwordError}</p>
-              {/if}
-              <div class="flex justify-end">
-                <Button
-                  variant="primary"
-                  onclick={handleChangePassword}
+        {#if $authStore.signInUrl}
+          <SettingItem category="Security" title="Password">
+            <p class="text-sm text-[var(--color-text-secondary)]">
+              Manage your password with your sign-in provider.
+            </p>
+          </SettingItem>
+        {:else}
+          <SettingItem
+            category="Security"
+            title="Change Password"
+            description="Update your password. Requires at least 8 characters with uppercase, lowercase, digit, and special character."
+          >
+            <fieldset class="contents">
+              <legend class="sr-only">Change Password</legend>
+              <div class="flex flex-col gap-3">
+                <Input
+                  type="password"
+                  placeholder="Current password"
+                  bind:value={currentPassword}
                   disabled={changingPassword}
-                >
-                  {changingPassword ? 'Changing...' : 'Change Password'}
-                </Button>
+                  autocomplete="current-password"
+                />
+                <Input
+                  type="password"
+                  placeholder="New password"
+                  bind:value={newPassword}
+                  disabled={changingPassword}
+                  autocomplete="new-password"
+                />
+                <Input
+                  type="password"
+                  placeholder="Confirm new password"
+                  bind:value={confirmPassword}
+                  disabled={changingPassword}
+                  autocomplete="new-password"
+                />
+                {#if passwordError}
+                  <p class="text-xs text-[var(--color-error-600)]">{passwordError}</p>
+                {/if}
+                <div class="flex justify-end">
+                  <Button
+                    variant="primary"
+                    onclick={handleChangePassword}
+                    disabled={changingPassword}
+                  >
+                    {changingPassword ? 'Changing...' : 'Change Password'}
+                  </Button>
+                </div>
               </div>
-            </div>
-          </fieldset>
-        </SettingItem>
+            </fieldset>
+          </SettingItem>
+        {/if}
       {/if}
     </SingleColumnLayout>
   {/if}

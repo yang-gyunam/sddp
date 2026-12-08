@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text.Json;
 using Sddp.Abstractions.ValueObjects;
+using Sddp.Api.Security;
 using Sddp.Api.Services;
 
 namespace Sddp.Api.Middleware;
@@ -17,9 +18,7 @@ public class TenantContextMiddleware
 
     private const string TenantIdHeaderName = "X-Tenant-Id";
     private const string ProjectIdHeaderName = "X-Project-Id";
-    private const string TenantIdClaimType = "tenant_id";
     private const string ProjectIdClaimType = "project_id";
-    private const string UserIdClaimType = "sub";
     private const string ProjectIdRouteKey = "projectId";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -44,7 +43,7 @@ public class TenantContextMiddleware
         GlobalUniqueId? jwtTenantId = null;
         if (isAuthenticated)
         {
-            jwtTenantId = ExtractFromClaim(context.User, TenantIdClaimType);
+            jwtTenantId = ExtractFromClaim(context.User, SddpAuthenticationPrincipal.TenantIdClaimType);
         }
 
         // 3. Validate tenant ID: return 403 if the header and JWT values differ.
@@ -106,12 +105,11 @@ public class TenantContextMiddleware
             projectId = routeProjectId;
         }
 
-        // 6. Extract user ID from the JWT sub claim.
+        // 6. Read the authenticated SDDP user ID.
         GlobalUniqueId? userId = null;
-        if (isAuthenticated)
+        if (isAuthenticated && SddpAuthenticationPrincipal.TryGetUserId(context.User, out var authenticatedUserId))
         {
-            userId = ExtractFromClaim(context.User, UserIdClaimType)
-                ?? ExtractFromClaim(context.User, ClaimTypes.NameIdentifier);
+            userId = authenticatedUserId;
         }
 
         // 7. Populate the tenant context.

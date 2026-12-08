@@ -5,6 +5,7 @@
 
 import * as signalR from '@microsoft/signalr';
 import { config } from '@sddp/shell/core';
+import { getBrowserSessionCsrfHeaders } from '@sddp/shell/auth/stores';
 import { reportWarning, reportError, reportInfo, showProblemsPanel } from '@sddp/shell/utils';
 import { problems } from '@sddp/shell/stores';
 
@@ -76,6 +77,7 @@ export class DashboardHubService {
       .withUrl(this.getHubUrl(), {
         // Hub auth uses HttpOnly cookie set by auth endpoints.
         withCredentials: true,
+        headers: getBrowserSessionCsrfHeaders(),
       })
       .withAutomaticReconnect({
         nextRetryDelayInMilliseconds: (retryContext: signalR.RetryContext): number | null => {

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.SignalR;
 using Sddp.Abstractions.Interfaces;
 using Sddp.Abstractions.ValueObjects;
 using Sddp.Api.Authorization;
+using Sddp.Api.Security;
 using Sddp.Domain.Entities;
 
 namespace Sddp.Api.Hubs;
@@ -80,17 +81,13 @@ public class DashboardHub : Hub
 
     #region Helper Methods
 
-    private string? GetUserId()
-    {
-        return Context.User?.FindFirst("sub")?.Value
-            ?? Context.User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-    }
+    private string? GetUserId() => SddpAuthenticationPrincipal.GetUserIdClaim(Context.User);
 
     private async Task<string> ResolveGroupAsync(string view, string? projectId, string userId, bool checkAccess)
     {
         if (string.Equals(view, "my", StringComparison.OrdinalIgnoreCase)) return $"dashboard:my:{userId}";
         if (!GlobalUniqueId.TryParse(userId, out var user) ||
-            !GlobalUniqueId.TryParse(Context.User?.FindFirst("tenant_id")?.Value, out var tenant))
+            !GlobalUniqueId.TryParse(Context.User?.FindFirst(SddpAuthenticationPrincipal.TenantIdClaimType)?.Value, out var tenant))
             throw new HubException("Dashboard unavailable");
 
         var ct = Context.ConnectionAborted;

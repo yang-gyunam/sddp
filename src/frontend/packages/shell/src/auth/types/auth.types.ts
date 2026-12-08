@@ -24,6 +24,12 @@ export interface AuthState {
   isAuthenticated: boolean;
   isLoading: boolean;
   requirePasswordChange?: boolean;
+  /** Changes when a different authenticated session is established or the current one ends. */
+  sessionGeneration?: number;
+  /** Same-origin start URL for a server-managed browser session. */
+  signInUrl?: string;
+  /** Tenants available to a verified browser session before a tenant is selected. */
+  signInTenantIds?: string[];
   sessionStatus?: 'checking' | 'active' | 'anonymous' | 'expired' | 'unavailable';
 }
 

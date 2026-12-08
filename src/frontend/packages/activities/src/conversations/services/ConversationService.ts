@@ -344,13 +344,15 @@ export async function postMessage(
   tenantId: string,
   projectId: string,
   channelId: string,
-  request: CreateMessageRequest
+  request: CreateMessageRequest,
+  beforeDispatch?: () => void
 ): Promise<Message> {
   return fetchWithAuth<Message>(`/conversations/${channelId}/messages`, {
     method: 'POST',
     body: request,
     tenantId,
     projectId,
+    beforeDispatch,
   });
 }
 
@@ -729,13 +731,15 @@ export async function postConversationMessage(
   tenantId: string,
   projectId: string,
   conversationId: string,
-  request: CreateMessageRequest
+  request: CreateMessageRequest,
+  beforeDispatch?: () => void
 ): Promise<ConversationMessageDto> {
   return fetchWithAuth<ConversationMessageDto>(`/conversations/${conversationId}/messages`, {
     method: 'POST',
     body: request,
     tenantId,
     projectId,
+    beforeDispatch,
   });
 }
 
@@ -1179,8 +1183,12 @@ export class ConversationService {
     return getPinnedMessages(this.tenantId, this.projectId, channelId, options);
   }
 
-  async postMessage(channelId: string, request: CreateMessageRequest): Promise<Message> {
-    return postMessage(this.tenantId, this.projectId, channelId, request);
+  async postMessage(
+    channelId: string,
+    request: CreateMessageRequest,
+    beforeDispatch?: () => void
+  ): Promise<Message> {
+    return postMessage(this.tenantId, this.projectId, channelId, request, beforeDispatch);
   }
 
   // Invite Members
@@ -1356,9 +1364,16 @@ export class ConversationService {
 
   async postConversationMessage(
     conversationId: string,
-    request: CreateMessageRequest
+    request: CreateMessageRequest,
+    beforeDispatch?: () => void
   ): Promise<ConversationMessageDto> {
-    return postConversationMessage(this.tenantId, this.projectId, conversationId, request);
+    return postConversationMessage(
+      this.tenantId,
+      this.projectId,
+      conversationId,
+      request,
+      beforeDispatch
+    );
   }
 
   async editConversationMessage(

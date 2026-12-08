@@ -8,11 +8,13 @@ namespace Sddp.Operations.Cli;
 
 public static class SnapshotCommands
 {
-    public static Task<int> InvokeCliAsync(RootCommand root, string[] args)
+    public static Task<int> InvokeCliAsync(RootCommand root, string[] args) => InvokeCliAsync(root, args, null);
+
+    internal static Task<int> InvokeCliAsync(RootCommand root, string[] args, Func<string, int>? validateRecoveryInstallation)
     {
         var snapshot = CreateCommand();
         root.AddCommand(snapshot);
-        var backups = BackupCommands.CreateCommand();
+        var backups = BackupCommands.CreateCommand(validateRecoveryInstallation);
         root.AddCommand(backups);
         var parser = new CommandLineBuilder(root)
             .UseDefaults()
@@ -38,6 +40,7 @@ public static class SnapshotCommands
         snapshots.AddGlobalOption(server);
         snapshots.AddGlobalOption(tenant);
         snapshots.AddGlobalOption(project);
+        var credentials = OperationsApi.ConfigureCredentials(snapshots);
 
         var name = new Option<string>("--name", "Name shown in the snapshot list.")
             { ArgumentHelpName = "name", IsRequired = true };
@@ -95,7 +98,7 @@ public static class SnapshotCommands
 
             return await OperationsApi.InvokeAsync(context, parsed.GetValueForOption(server),
                 parsed.GetValueForOption(tenant), method, $"/api/projects/{projectId:D}/snapshots" + suffix,
-                body, "Snapshot", method == HttpMethod.Get);
+                body, "Snapshot", method == HttpMethod.Get, credentials);
         }
     }
 

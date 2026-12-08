@@ -23,17 +23,98 @@ let accessToken: string | null = null;
 let tokenExpiresAt: number | null = null;
 let refreshPromise: Promise<RefreshOutcome> | null = null;
 const csrfCookieName = '__Host-sddp-csrf';
+const databaseSessionCookieName = '__Host-sddp-session-generation';
+let sessionGeneration = 0;
+let knownSessionMarker: string | null = null;
+let signingOut = false;
 
-function getCsrfHeader(): Record<string, string> {
-  if (typeof document === 'undefined') return {};
+export interface CookieSessionEndpoints {
+  signInUrl: string;
+  sessionUrl: string;
+  logoutUrl: string;
+  tenantUrl: string;
+}
 
-  const prefix = `${csrfCookieName}=`;
+let discoverCookieSession: (() => Promise<CookieSessionEndpoints | null>) | undefined;
+let cookieSession: CookieSessionEndpoints | null = null;
+let cookieSessionRevision = 0;
+
+/** A protected edition can register a same-origin browser session before application startup. */
+export function registerCookieSessionDiscovery(
+  discover: () => Promise<CookieSessionEndpoints | null>
+): void {
+  discoverCookieSession = discover;
+}
+
+function readCookie(name: string): string | null {
+  if (typeof document === 'undefined') return null;
+
+  const prefix = `${name}=`;
   const cookie = document.cookie
     .split(';')
     .map((value) => value.trim())
     .find((value) => value.startsWith(prefix));
 
-  return cookie ? { 'X-CSRF-Token': decodeURIComponent(cookie.slice(prefix.length)) } : {};
+  if (!cookie) return null;
+  try {
+    return decodeURIComponent(cookie.slice(prefix.length)) || null;
+  } catch {
+    return null;
+  }
+}
+
+function getCsrfHeader(): Record<string, string> {
+  const token = readCookie(csrfCookieName);
+  return token ? { 'X-CSRF-Token': token } : {};
+}
+
+function getSessionMarker(): string | null {
+  // A Keycloak SDDP ticket already has a CSRF marker that lasts for the life of the ticket.
+  return readCookie(cookieSession ? csrfCookieName : databaseSessionCookieName);
+}
+
+function setAuthenticatedState(state: AuthState, newLogin = false): void {
+  const previous = authStore.get();
+  const marker = getSessionMarker();
+  if (
+    newLogin ||
+    !previous.isAuthenticated ||
+    previous.user?.id !== state.user?.id ||
+    previous.user?.tenantId !== state.user?.tenantId ||
+    knownSessionMarker !== marker
+  ) {
+    sessionGeneration++;
+  }
+  knownSessionMarker = marker;
+  authStore.set({ ...state, sessionGeneration });
+}
+
+/** Capture the authenticated browser session without exposing a cookie or freezing a bearer token. */
+export function captureAuthenticatedSession(): (() => boolean) | null {
+  const { isAuthenticated, user } = authStore.get();
+  const marker = getSessionMarker();
+  if (
+    signingOut ||
+    !isAuthenticated ||
+    !user?.id ||
+    !user.tenantId ||
+    marker !== knownSessionMarker
+  )
+    return null;
+
+  const generation = sessionGeneration;
+  const userId = user.id;
+  const tenantId = user.tenantId;
+  return () => {
+    const current = authStore.get();
+    return (
+      current.isAuthenticated &&
+      current.user?.id === userId &&
+      current.user.tenantId === tenantId &&
+      sessionGeneration === generation &&
+      getSessionMarker() === marker
+    );
+  };
 }
 
 /**
@@ -59,7 +140,22 @@ export function getAccessToken(): string | null {
  * Check if user is authenticated
  */
 export function isAuthenticated(): boolean {
-  return authStore.get().isAuthenticated && !!getAccessToken();
+  return authStore.get().isAuthenticated && getSessionHeaders() !== null;
+}
+
+/** Hub HTTP requests use cookies in both modes and need CSRF only for an active browser session. */
+export function getBrowserSessionCsrfHeaders(): Record<string, string> {
+  return cookieSession && authStore.get().isAuthenticated ? getCsrfHeader() : {};
+}
+
+/** Return headers for the active transport, or null when there is no usable session. */
+export function getSessionHeaders(method = 'GET'): Record<string, string> | null {
+  if (cookieSession) {
+    if (!authStore.get().isAuthenticated) return null;
+    return ['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase()) ? {} : getCsrfHeader();
+  }
+  const token = getAccessToken();
+  return token ? { Authorization: `Bearer ${token}` } : null;
 }
 
 /**
@@ -83,6 +179,9 @@ export class TenantSelectionRequiredError extends Error {
 }
 
 export async function login(credentials: LoginRequest): Promise<LoginResponse> {
+  if (cookieSession || discoverCookieSession) {
+    throw new Error('Use the sign-in method configured for this installation.');
+  }
   setLoading(true);
 
   try {
@@ -162,13 +261,17 @@ export async function login(credentials: LoginRequest): Promise<LoginResponse> {
       data.RequirePasswordChange ??
       false) as boolean;
 
-    authStore.set({
-      user,
-      isAuthenticated: true,
-      isLoading: false,
-      requirePasswordChange,
-      sessionStatus: 'active',
-    });
+    cookieSessionRevision++;
+    setAuthenticatedState(
+      {
+        user,
+        isAuthenticated: true,
+        isLoading: false,
+        requirePasswordChange,
+        sessionStatus: 'active',
+      },
+      true
+    );
 
     return {
       accessToken: accessTokenValue,
@@ -186,31 +289,45 @@ export async function login(credentials: LoginRequest): Promise<LoginResponse> {
  * Logout - clear tokens and state
  */
 export async function logout(): Promise<void> {
+  cookieSessionRevision++;
+  signingOut = true;
+  authStore.update((state) => ({ ...state, sessionGeneration: ++sessionGeneration }));
   try {
     // Call logout endpoint to invalidate refresh token
-    await fetch(`${config.getBaseApiUrl()}/auth/logout`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: {
-        ...getCsrfHeader(),
-      },
-    });
+    const response = await fetch(
+      cookieSession?.logoutUrl ?? `${config.getBaseApiUrl()}/auth/logout`,
+      {
+        method: 'POST',
+        credentials: 'include',
+        ...(cookieSession ? { redirect: 'error' as const } : {}),
+        headers: getCsrfHeader(),
+      }
+    );
+    if (cookieSession && !response.ok && response.status !== 401) {
+      throw new Error('Could not sign out. Try again.');
+    }
   } catch {
+    if (cookieSession) {
+      signingOut = false;
+      authStore.update((state) => ({ ...state, sessionGeneration: ++sessionGeneration }));
+      throw new Error('Could not sign out. Try again.');
+    }
     // Ignore errors during logout
-  } finally {
-    // Clear local state regardless of server response
-    accessToken = null;
-    tokenExpiresAt = null;
-    // Use set() instead of reset() to avoid isLoading: true from initialAuthState
-    // which would cause the Loading screen to show indefinitely
-    authStore.set({
-      user: null,
-      isAuthenticated: false,
-      isLoading: false,
-      requirePasswordChange: false,
-      sessionStatus: 'anonymous',
-    });
   }
+  cookieSessionRevision++;
+  signingOut = false;
+  accessToken = null;
+  tokenExpiresAt = null;
+  knownSessionMarker = null;
+  authStore.set({
+    user: null,
+    isAuthenticated: false,
+    isLoading: false,
+    requirePasswordChange: false,
+    sessionGeneration,
+    sessionStatus: 'anonymous',
+    ...(cookieSession ? { signInUrl: cookieSession.signInUrl } : {}),
+  });
 }
 
 /**
@@ -221,13 +338,16 @@ function clearLocalAuthState(): void {
   const sessionStatus = authStore.get().isAuthenticated ? 'expired' : 'anonymous';
   accessToken = null;
   tokenExpiresAt = null;
+  knownSessionMarker = null;
   // Reset to initial state but with isLoading: false (auth check complete)
   authStore.set({
     user: null,
     isAuthenticated: false,
     isLoading: false,
     requirePasswordChange: false,
+    sessionGeneration: ++sessionGeneration,
     sessionStatus,
+    ...(cookieSession ? { signInUrl: cookieSession.signInUrl } : {}),
   });
 }
 
@@ -261,11 +381,22 @@ function markSessionUnavailable(): void {
   }));
 }
 
-async function performTokenRefresh(): Promise<RefreshOutcome> {
+function markCookieSessionUnavailable(): void {
+  authStore.update((state) => ({
+    ...state,
+    isLoading: false,
+    sessionStatus: 'unavailable',
+    ...(cookieSession ? { signInUrl: cookieSession.signInUrl } : {}),
+  }));
+}
+
+async function performTokenRefresh(revision: number): Promise<RefreshOutcome> {
   // Login sets the readable CSRF cookie alongside the HttpOnly refresh cookie, so its absence
   // means there is no session to resume. Asking anyway is a guaranteed 403 — the server
   // rejects a refresh with no CSRF header — which logged a console error on every cold load
   // and buried real 403s in the noise.
+  const marker = getSessionMarker();
+  const isCurrent = () => revision === cookieSessionRevision && getSessionMarker() === marker;
   const csrfHeader = getCsrfHeader();
   if (Object.keys(csrfHeader).length === 0) {
     // Retrying will not produce a cookie. This is "there is no session", not "cannot reach it".
@@ -279,6 +410,7 @@ async function performTokenRefresh(): Promise<RefreshOutcome> {
       headers: csrfHeader,
       credentials: 'include',
     });
+    if (!isCurrent()) return 'rejected';
 
     if (!response.ok) {
       if (isTransientStatus(response.status)) {
@@ -291,6 +423,7 @@ async function performTokenRefresh(): Promise<RefreshOutcome> {
     }
 
     const json = (await response.json()) as Record<string, unknown>;
+    if (!isCurrent()) return 'rejected';
 
     // Handle both wrapped (ApiResponse) and direct response formats
     const data = (json.data || json.Data) as Record<string, unknown> | undefined;
@@ -334,7 +467,7 @@ async function performTokenRefresh(): Promise<RefreshOutcome> {
         updatedAt: new Date().toISOString(),
       };
 
-      authStore.set({
+      setAuthenticatedState({
         user,
         isAuthenticated: true,
         isLoading: false,
@@ -353,15 +486,129 @@ async function performTokenRefresh(): Promise<RefreshOutcome> {
 
     return 'authenticated';
   } catch {
+    if (!isCurrent()) return 'rejected';
     markSessionUnavailable();
     return 'unavailable';
+  }
+}
+
+function browserUser(data: Record<string, unknown>): User | null {
+  const user = (data.user ?? data.User) as Record<string, unknown> | undefined;
+  const id = user?.id ?? user?.Id;
+  const tenantId = user?.tenantId ?? user?.TenantId;
+  if (!user || typeof id !== 'string' || !id || typeof tenantId !== 'string' || !tenantId) {
+    return null;
+  }
+  return {
+    id,
+    tenantId,
+    username: (user.username ?? user.Username ?? '') as string,
+    email: '',
+    displayName: (user.displayName ?? user.DisplayName ?? '') as string,
+    roles: (user.roles ?? user.Roles ?? []) as string[],
+    permissions: (user.permissions ?? user.Permissions ?? []) as string[],
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+async function completeCookieSession(
+  response: Response,
+  session: CookieSessionEndpoints,
+  isCurrent: () => boolean
+): Promise<RefreshOutcome> {
+  const payload = await response.json().catch(() => ({}));
+  if (!isCurrent()) return 'rejected';
+
+  const data = (payload?.data ?? payload?.Data ?? {}) as Record<string, unknown>;
+  if (response.status === 409 && payload?.errorCode === 'TENANT_SELECTION_REQUIRED') {
+    const ids = data.tenantIds;
+    if (Array.isArray(ids) && ids.length > 1 && ids.every((id) => typeof id === 'string')) {
+      clearLocalAuthState();
+      authStore.update((state) => ({ ...state, signInTenantIds: ids }));
+      return 'rejected';
+    }
+  }
+
+  const user = response.ok ? browserUser(data) : null;
+  if (user) {
+    accessToken = null;
+    tokenExpiresAt = null;
+    setAuthenticatedState({
+      user,
+      isAuthenticated: true,
+      isLoading: false,
+      sessionStatus: 'active',
+      signInUrl: session.signInUrl,
+    });
+    return 'authenticated';
+  }
+  if (isTransientStatus(response.status)) {
+    markCookieSessionUnavailable();
+    return 'unavailable';
+  }
+
+  clearLocalAuthState();
+  return 'rejected';
+}
+
+async function refreshSession(): Promise<RefreshOutcome> {
+  const revision = cookieSessionRevision;
+  try {
+    if (discoverCookieSession) {
+      cookieSession = await discoverCookieSession();
+      discoverCookieSession = undefined;
+    }
+    if (revision !== cookieSessionRevision || signingOut) return 'rejected';
+    if (!cookieSession) return performTokenRefresh(revision);
+
+    const marker = getSessionMarker();
+    const response = await fetch(cookieSession.sessionUrl, {
+      credentials: 'include',
+      redirect: 'error',
+      cache: 'no-store',
+    });
+    return await completeCookieSession(
+      response,
+      cookieSession,
+      () => revision === cookieSessionRevision && getSessionMarker() === marker
+    );
+  } catch {
+    if (revision !== cookieSessionRevision) return 'rejected';
+    markCookieSessionUnavailable();
+    return 'unavailable';
+  }
+}
+
+export async function selectCookieSessionTenant(tenantId: string): Promise<void> {
+  const session = cookieSession;
+  if (!session || !authStore.get().signInTenantIds?.includes(tenantId)) {
+    throw new Error('Choose a tenant from the sign-in options.');
+  }
+
+  const revision = cookieSessionRevision;
+  const marker = getSessionMarker();
+  const response = await fetch(session.tenantUrl, {
+    method: 'POST',
+    credentials: 'include',
+    redirect: 'error',
+    headers: { 'Content-Type': 'application/json', ...getCsrfHeader() },
+    body: JSON.stringify({ tenantId }),
+  });
+  const outcome = await completeCookieSession(
+    response,
+    session,
+    () => revision === cookieSessionRevision && getSessionMarker() === marker
+  );
+  if (outcome !== 'authenticated') {
+    throw new Error('Could not sign in to the selected tenant.');
   }
 }
 
 /** Coalesce every bootstrap, visibility and API-triggered refresh into one request. */
 export function refreshToken(): Promise<RefreshOutcome> {
   if (!refreshPromise) {
-    refreshPromise = performTokenRefresh().finally(() => {
+    refreshPromise = refreshSession().finally(() => {
       refreshPromise = null;
     });
   }
@@ -393,6 +640,8 @@ export function clearRequirePasswordChange(): void {
  * If access token is expired, refresh once and retry.
  */
 export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  if (cookieSession) throw new Error('Manage your password with your sign-in provider.');
+
   const doRequest = (): Promise<Response> => {
     const token = getAccessToken();
     return fetch(`${config.getBaseApiUrl()}/auth/change-password`, {

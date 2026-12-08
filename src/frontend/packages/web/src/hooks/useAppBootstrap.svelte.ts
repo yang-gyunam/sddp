@@ -57,6 +57,7 @@ export interface AppBootstrapParams {
 
 export function useAppBootstrap(params: AppBootstrapParams) {
   let quickSwitcherVisible = $state(false);
+  const signInReturnPathKey = 'sddp.sign-in-return-path';
 
   // --- URL helpers ---
 
@@ -76,12 +77,46 @@ export function useAppBootstrap(params: AppBootstrapParams) {
     }
   }
 
+  function getLocalReturnPath(path: string | null): string | null {
+    if (!path?.startsWith('/')) return null;
+    try {
+      const url = new URL(path, window.location.origin);
+      return url.origin === window.location.origin && !url.pathname.startsWith('//')
+        ? url.pathname + url.search
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function rememberExternalSignInReturnUrl(): void {
+    const path = getLocalReturnPath(getReturnUrlFromQuery());
+    try {
+      if (path) sessionStorage.setItem(signInReturnPathKey, path);
+      else sessionStorage.removeItem(signInReturnPathKey);
+    } catch {
+      // Opening the sign-in page does not depend on browser storage.
+    }
+  }
+
+  function consumeExternalSignInReturnUrl(): string | null {
+    try {
+      const path = sessionStorage.getItem(signInReturnPathKey);
+      sessionStorage.removeItem(signInReturnPathKey);
+      return getLocalReturnPath(path);
+    } catch {
+      return null;
+    }
+  }
+
   async function navigateToReturnUrl() {
-    const path = getReturnUrlFromQuery();
-    if (!path) return;
+    const path = getLocalReturnPath(getReturnUrlFromQuery());
+    const storedPath = consumeExternalSignInReturnUrl();
     clearReturnUrlFromQuery();
-    RouterService.replace(path);
-    await params.onOpenTabFromPath(path.split('?')[0] ?? path);
+    const returnPath = path ?? storedPath;
+    if (!returnPath) return;
+    RouterService.replace(returnPath);
+    await params.onOpenTabFromPath(returnPath.split('?')[0] ?? returnPath);
   }
 
   function handleDeepLinkRedirect() {
@@ -252,6 +287,7 @@ export function useAppBootstrap(params: AppBootstrapParams) {
     setupLifecycle,
     initialize,
     navigateToReturnUrl,
+    rememberExternalSignInReturnUrl,
     handleDeepLinkRedirect,
     get quickSwitcherVisible() {
       return quickSwitcherVisible;

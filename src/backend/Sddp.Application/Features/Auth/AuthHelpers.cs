@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using Sddp.Abstractions.DTOs;
 using Sddp.Abstractions.Exceptions;
 using Sddp.Abstractions.Interfaces;
 using Sddp.Abstractions.ValueObjects;
@@ -16,8 +15,10 @@ internal static class AuthHelpers
     /// longer matches. This closes the window where a login verified the old password, a change
     /// revoked sessions, and the login then stored its token under the post-revoke generation.
     /// </summary>
-    internal static string CredentialStamp(User user) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(user.PasswordHash)));
+    internal static string CredentialStamp(User user) => CredentialStamp(user.PasswordHash);
+
+    internal static string CredentialStamp(string passwordHash) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(passwordHash)));
 
     internal static async Task<IReadOnlyList<UserRole>> GetUserRolesEntitiesAsync(
         IUnitOfWork unitOfWork,
@@ -86,20 +87,5 @@ internal static class AuthHelpers
         if (tenantIds.Count > 1)
             throw new TenantSelectionRequiredException(tenantIds.Select(id => id.ToString()).Order(StringComparer.Ordinal).ToList());
         return tenantIds[0];
-    }
-
-    internal static UserInfo BuildUserInfo(
-        User user,
-        GlobalUniqueId tenantId,
-        IReadOnlyList<string> roles,
-        IReadOnlyList<string> permissions)
-    {
-        return new UserInfo(
-            Id: user.Id.ToString(),
-            Username: user.Username,
-            DisplayName: user.DisplayName ?? user.Username,
-            TenantId: tenantId.ToString(),
-            Roles: roles,
-            Permissions: permissions);
     }
 }

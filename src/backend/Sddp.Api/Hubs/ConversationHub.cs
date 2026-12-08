@@ -5,6 +5,7 @@ using Sddp.Abstractions.Enums;
 using Sddp.Abstractions.Interfaces;
 using Sddp.Abstractions.ValueObjects;
 using Sddp.Api.Authorization;
+using Sddp.Api.Security;
 using Sddp.Domain.Entities;
 using Sddp.Api.Services;
 using StackExchange.Redis;
@@ -450,15 +451,11 @@ public class ConversationHub : Hub
         }
     }
 
-    private string? GetUserId()
-    {
-        return Context.User?.FindFirst("sub")?.Value
-            ?? Context.User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-    }
+    private string? GetUserId() => SddpAuthenticationPrincipal.GetUserIdClaim(Context.User);
 
     private GlobalUniqueId GetTenantId()
     {
-        var tenantClaim = Context.User?.FindFirst("tenant_id")?.Value;
+        var tenantClaim = Context.User?.FindFirst(SddpAuthenticationPrincipal.TenantIdClaimType)?.Value;
         if (string.IsNullOrEmpty(tenantClaim) || !GlobalUniqueId.TryParse(tenantClaim, out var tenantId))
             throw new HubException("Invalid tenant context");
         return tenantId;

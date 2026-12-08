@@ -4,7 +4,10 @@ This directory contains the tracked public database provisioning files for SDDP.
 
 ## Entry Points
 
-Use [Docker Quick Start](../../docs/public-guide.md#quick-start-docker-only) to provision a new evaluation database and start the application. Run these commands for individual database tasks:
+For a new Free installation, use the [installation CLI](../../docs/public-guide.md#install-sddp-free-011).
+It checks the target database before provisioning. Use `install --seed-test` for a local trial
+or [supply the first administrator password](../../docs/public-guide.md#install-on-a-production-host)
+for a production database. The following Make commands run individual database tasks:
 
 ```bash
 make db-provision
@@ -30,7 +33,7 @@ The base bundle includes the editable Knowledge Hub schema and its project-scope
 - Do not run shared test data in production environments.
 - Scenario-specific story content is not part of the default provisioning path.
 - The only public showcase scenario is the OnBrick brownfield story.
-- `make demo-onbrick` removes all project volumes without confirmation before rebuilding and seeding. Running `onbrick-seed.sql` alone also deletes existing business data across the demo tenant, including other projects. Use it only for a newly provisioned, disposable evaluation DB; see [Database Commands](../../docs/public-guide.md#database-commands).
+- `make demo-onbrick` removes all project volumes without confirmation before rebuilding and seeding. Running `onbrick-seed.sql` alone replaces example records in the OnBrick project. Other projects in the same tenant retain their data. Use it only for a newly provisioned, disposable evaluation DB; see [Database Commands](../../docs/public-guide.md#database-commands).
 - `make db-reset` destroys the database; `make db-reset-full` destroys all Compose project volumes. Neither is an upgrade procedure.
 
 ## Related Files

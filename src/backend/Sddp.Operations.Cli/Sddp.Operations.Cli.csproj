@@ -7,13 +7,18 @@
     <PackAsTool>true</PackAsTool>
     <AssemblyName>sddp-cli</AssemblyName>
     <PackageId>Sddp.Operations.Cli</PackageId>
+    <SddpOperationsEdition>free</SddpOperationsEdition>
     <ToolCommandName>sddp-cli</ToolCommandName>
     <Description>Operations command-line tool for the Spec-Driven Design Platform.</Description>
     <Authors>SDDP</Authors>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
-    <Version>0.9.0</Version>
+    <Version>0.11.0</Version>
   </PropertyGroup>
+  <Import Project="Pro/Pro.targets" Condition="Exists('$(MSBuildProjectDirectory)/Pro/Pro.targets')" />
   <ItemGroup>
+    <AssemblyMetadata Include="SddpEdition" Value="$(SddpOperationsEdition)" />
+    <AssemblyMetadata Include="SddpOperationsPackage" Value="$(PackageId)" />
     <PackageReference Include="System.CommandLine" Version="2.0.0-beta4.22272.1" />
+    <Content Include="../../../NOTICE" Link="NOTICE" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

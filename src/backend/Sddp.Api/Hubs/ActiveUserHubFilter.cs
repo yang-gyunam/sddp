@@ -1,7 +1,7 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.SignalR;
 using Sddp.Abstractions.Interfaces;
 using Sddp.Abstractions.ValueObjects;
+using Sddp.Api.Security;
 
 namespace Sddp.Api.Hubs;
 
@@ -71,11 +71,7 @@ public sealed class ActiveUserHubFilter : IHubFilter
 
     private static GlobalUniqueId GetUserIdOrAbort(HubCallerContext caller)
     {
-        // Same claim order the rest of the pipeline reads it in.
-        var subject = caller.User?.FindFirst("sub")?.Value
-            ?? caller.User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-
-        if (GlobalUniqueId.TryParse(subject, out var userId))
+        if (SddpAuthenticationPrincipal.TryGetUserId(caller.User, out var userId))
         {
             return userId;
         }

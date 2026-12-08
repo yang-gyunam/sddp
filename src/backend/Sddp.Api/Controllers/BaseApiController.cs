@@ -1,9 +1,9 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 using Sddp.Abstractions.DTOs;
 using Sddp.Abstractions.ValueObjects;
 using Sddp.Api.Constants;
 using Sddp.Api.Middleware;
+using Sddp.Api.Security;
 using Sddp.Api.Services;
 
 namespace Sddp.Api.Controllers;
@@ -12,13 +12,8 @@ namespace Sddp.Api.Controllers;
 [Route("api/[controller]")]
 public abstract class BaseApiController : ControllerBase
 {
-    protected bool TryGetUserId(out GlobalUniqueId userId)
-    {
-        var userIdClaim = User.FindFirst("sub")?.Value
-            ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-
-        return GlobalUniqueId.TryParse(userIdClaim, out userId);
-    }
+    protected bool TryGetUserId(out GlobalUniqueId userId) =>
+        SddpAuthenticationPrincipal.TryGetUserId(User, out userId);
 
     protected bool TryGetTenantId(out GlobalUniqueId tenantId)
     {

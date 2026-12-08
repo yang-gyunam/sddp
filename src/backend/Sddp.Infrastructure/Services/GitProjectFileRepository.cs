@@ -129,9 +129,11 @@ public sealed partial class GitProjectFileRepository(IArtifactRepositoryService 
         return (context, commit);
     }
 
-    private static async Task<TreeEntry> FindEntryAsync(ArtifactRepositoryContext context, string commit, string path, CancellationToken ct)
+    private static async Task<TreeEntry> FindEntryAsync(ArtifactRepositoryContext context, string commit, string path,
+        CancellationToken ct, bool isolated = false)
     {
-        var result = await ReadTreeAsync(context, ["ls-tree", "-l", "-z", "--full-tree", commit, "--", path], ct).ConfigureAwait(false);
+        var result = await ReadTreeAsync(context, ["ls-tree", "-l", "-z", "--full-tree", commit, "--", path], ct,
+            isolated: isolated).ConfigureAwait(false);
         var entry = result.FirstOrDefault(e => e.Name == path && e.Kind != "directory");
         return entry ?? throw new NotFoundException("File", path);
     }
@@ -171,13 +173,13 @@ public sealed partial class GitProjectFileRepository(IArtifactRepositoryService 
         return items.Skip(skip).ToList();
     }
 
-    internal sealed record TreeEntry(string Name, string Kind, string ObjectId, long? Size);
+    internal sealed record TreeEntry(string Name, string Kind, string ObjectId, long? Size, string Mode);
     internal static Task<List<TreeEntry>> ListFilesAsync(ArtifactRepositoryContext context, string commit,
         CancellationToken ct, string? query = null) =>
         ReadTreeAsync(context, ["ls-tree", "-r", "-l", "-z", "--full-tree", commit], ct, query);
 
     private static Task<List<TreeEntry>> ReadTreeAsync(ArtifactRepositoryContext context, string[] args,
-        CancellationToken ct, string? query = null) =>
+        CancellationToken ct, string? query = null, bool isolated = false) =>
         ReadGitAsync(context, args, async (process, token) =>
         {
             var entries = new List<TreeEntry>();
@@ -188,10 +190,10 @@ public sealed partial class GitProjectFileRepository(IArtifactRepositoryService 
                 if (query is not null && !name.Contains(query, StringComparison.OrdinalIgnoreCase)) continue;
                 var fields = record[..tab].Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 var kind = fields[1] == "tree" ? "directory" : fields[1] == "commit" ? "submodule" : fields[0] == "120000" ? "symlink" : "file";
-                entries.Add(new(name, kind, fields[2], long.TryParse(fields[3], out var size) ? size : null));
+                entries.Add(new(name, kind, fields[2], long.TryParse(fields[3], out var size) ? size : null, fields[0]));
             }
             return entries;
-        }, ct);
+        }, ct, isolated: isolated);
 
     internal static async IAsyncEnumerable<string> ReadNulRecords(StreamReader reader, [EnumeratorCancellation] CancellationToken ct)
     {
@@ -223,7 +225,8 @@ public sealed partial class GitProjectFileRepository(IArtifactRepositoryService 
     private static async Task<string> GitAsync(ArtifactRepositoryContext context, string[] args, CancellationToken ct)
         => Encoding.UTF8.GetString(await GitBytesAsync(context, args, ct).ConfigureAwait(false));
 
-    private static Task<byte[]> GitBytesAsync(ArtifactRepositoryContext context, string[] args, CancellationToken ct) =>
+    private static Task<byte[]> GitBytesAsync(ArtifactRepositoryContext context, string[] args, CancellationToken ct,
+        bool isolated = false) =>
         ReadGitAsync(context, args, async (process, token) =>
         {
             using var output = new MemoryStream();
@@ -235,15 +238,21 @@ public sealed partial class GitProjectFileRepository(IArtifactRepositoryService 
                 output.Write(buffer, 0, read);
             }
             return output.ToArray();
-        }, ct);
+        }, ct, isolated: isolated);
 
     private static async Task<T> ReadGitAsync<T>(ArtifactRepositoryContext context, string[] args,
-        Func<Process, CancellationToken, Task<T>> readOutput, CancellationToken ct, bool allowNoMatches = false)
+        Func<Process, CancellationToken, Task<T>> readOutput, CancellationToken ct, bool allowNoMatches = false,
+        bool isolated = false)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
         var start = new ProcessStartInfo("git") { WorkingDirectory = context.RepoPath, RedirectStandardOutput = true,
             RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, UseShellExecute = false, CreateNoWindow = true };
+        if (isolated)
+        {
+            GitProcessCredentials.IsolateEnvironment(start);
+            GitProcessCredentials.Configure(start, null);
+        }
         start.Environment["GIT_TERMINAL_PROMPT"] = "0";
         start.Environment["GIT_LITERAL_PATHSPECS"] = "1";
         start.ArgumentList.Add("--no-pager");

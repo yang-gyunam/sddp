@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v0.11.0] - 2026-12-08
+
+### Installation and sign-in
+
+- Start a new Free installation from its release directory with `sddp-cli install`. Existing users keep their SDDP accounts.
+- Supply the initial production administrator password through standard input. Reserve the example users and projects for a localhost trial.
+- Setup waits for the web proxy to reach a ready API. If the database was prepared before a later startup failure, restart the services with the existing database.
+- The single-host production example removes host port mappings for the API, PostgreSQL and Redis and configures Redis authentication.
+
+### OnBrick and operations
+
+- Follow the OnBrick refund decision from the design-review channel to the approved requirement and printable payment specification.
+- Reload the OnBrick SQL in a disposable evaluation database to replace that project's examples. The Make demo target resets all volumes in its Compose project.
+- Use the same CLI for project snapshots and backup jobs. Restore from the installation host when the service is offline.
+
 ## [v0.10.0] - 2026-12-06
 
 ### Security and compatibility

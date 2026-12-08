@@ -221,7 +221,8 @@ test.describe('Authentication - Logout Flow', () => {
     await expect(logoutButton).toBeVisible({ timeout: 5000 });
 
     await logoutButton.click();
-    await page.waitForLoadState('networkidle');
+    // networkidle is already satisfied here, and a reload aborts an unfinished sign-out request.
+    await expect(page.locator('form')).toBeVisible({ timeout: 5000 });
 
     // Try to access protected content - should fail
     await page.reload();
