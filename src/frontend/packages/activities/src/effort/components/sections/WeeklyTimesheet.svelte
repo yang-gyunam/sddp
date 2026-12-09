@@ -1,6 +1,6 @@
 <!-- Section: WeeklyTimesheet — Projects > Effort -->
 <script lang="ts">
-  import { Button, Icon, Badge, Input, RadialProgress } from '@sddp/ui';
+  import { Button, Icon, Input, RadialProgress, Tooltip } from '@sddp/ui';
   import { formatDateWithOptions, formatPercent, toast } from '@sddp/shell';
   import type { WeekData, DailyEffort } from '../../types';
   import { formatHours, updateAllocation, logWork, getUtilizationGrade } from '../../stores';
@@ -36,6 +36,8 @@
   // Editing state
   let editingCell: { date: string; type: 'allocated' | 'spent' } | null = $state(null);
   let editValue = $state('');
+  let timesheetGrid: HTMLDivElement | undefined = $state();
+  const statusDescription = 'Logged / allocated';
 
   function getDayName(dateStr: string): string {
     return formatDateWithOptions(dateStr, { weekday: 'short' });
@@ -45,8 +47,23 @@
     return formatDateWithOptions(dateStr, { month: 'numeric', day: 'numeric' });
   }
 
+  function formatTotalHours(hours: number): string {
+    return hours.toFixed(Number.isInteger(hours) ? 0 : 1);
+  }
+
   function isToday(dateStr: string): boolean {
     return dateStr === formatDate(new Date());
+  }
+
+  function nonWorkingDayReason(day: DailyEffort): string {
+    switch (day.workingDayType) {
+      case 'holiday':
+        return 'Holiday';
+      case 'offday':
+        return 'Off';
+      default:
+        return 'Non-working day';
+    }
   }
 
   function getCellClass(day: DailyEffort): string {
@@ -114,7 +131,23 @@
   const totalUtilizationLabel = $derived(
     formatPercent(totalUtilization / 100, { maximumFractionDigits: 0 })
   );
+  const dayTracks = $derived(
+    weekData.days.length ? `repeat(${weekData.days.length}, minmax(3rem, 1fr))` : undefined
+  );
 </script>
+
+{#snippet hoursRatio(spent: number | string, allocated: number | string)}
+  <span class="timesheet__status-amount">{spent} /</span> <span class="timesheet__status-amount"
+    >{allocated}</span
+  >
+{/snippet}
+
+{#snippet dayLabel(date: string)}
+  <time class="timesheet__day-label" datetime={date}>
+    <span class="timesheet__day-date">{formatDateShort(date)}</span>
+    <span class="timesheet__day-name">{getDayName(date)}</span>
+  </time>
+{/snippet}
 
 <div class="timesheet {variant === 'embedded' ? 'timesheet--embedded' : ''} {className}">
   {#if showHeader}
@@ -129,20 +162,28 @@
     </div>
   {/if}
 
-  <div class="timesheet__grid">
+  <div class="timesheet__grid" bind:this={timesheetGrid} style:--timesheet-day-tracks={dayTracks}>
     <!-- Header row -->
     <div class="timesheet__row timesheet__row--header">
       <div class="timesheet__label-cell"></div>
       {#each weekData.days as day (day.date)}
-        <div class="timesheet__header-cell" class:timesheet__header-cell--today={isToday(day.date)}>
-          <span class="timesheet__day-label">
-            <span class="timesheet__day-date">{formatDateShort(day.date)}</span>
-            <span class="timesheet__day-name">({getDayName(day.date)})</span>
-          </span>
+        <div
+          class="timesheet__header-cell"
+          class:timesheet__header-cell--offday={!day.isWorkingDay}
+          class:timesheet__header-cell--today={isToday(day.date)}
+        >
           {#if !day.isWorkingDay}
-            <Badge variant="default" size="sm">
-              {day.workingDayType === 'holiday' ? 'Holiday' : 'Off'}
-            </Badge>
+            <Tooltip
+              content={nonWorkingDayReason(day)}
+              placement="bottom"
+              focusable
+              boundary={timesheetGrid}
+              class="timesheet__day-help"
+            >
+              {@render dayLabel(day.date)}
+            </Tooltip>
+          {:else}
+            {@render dayLabel(day.date)}
           {/if}
         </div>
       {/each}
@@ -158,6 +199,14 @@
       {#each weekData.days as day (day.date)}
         {@const isEditing = editingCell?.date === day.date && editingCell?.type === 'spent'}
         <div class={getCellClass(day)}>
+          {#if day.hasConflict}
+            <span
+              class="timesheet__conflict-dot"
+              role="img"
+              aria-label="Allocation conflict"
+              title="Allocation conflict"
+            ></span>
+          {/if}
           {#if isEditing}
             <Input
               type="number"
@@ -180,9 +229,6 @@
               <HoursBar allocated={day.allocatedHours} spent={day.spentHours} showValue={false} />
             </Button>
           {/if}
-          {#if day.hasConflict}
-            <Icon name="alert-triangle" size="xs" class="timesheet__conflict-icon" />
-          {/if}
         </div>
       {/each}
       <div class="timesheet__total-cell timesheet__total-cell--value">
@@ -197,7 +243,10 @@
     <!-- Status row -->
     <div class="timesheet__row timesheet__row--status">
       <div class="timesheet__label-cell">
-        <span>Status</span>
+        <Tooltip content={statusDescription} boundary={timesheetGrid}>
+          <span class="timesheet__status-label">Status (h)</span>
+          <span class="sr-only">{statusDescription}</span>
+        </Tooltip>
       </div>
       {#each weekData.days as day (day.date)}
         <div class="timesheet__status-cell">
@@ -207,7 +256,7 @@
             <Icon name="check-circle" size="sm" class="timesheet__status--complete" />
           {:else}
             <span class="timesheet__status timesheet__status--progress">
-              {day.spentHours}h/{day.allocatedHours}h
+              {@render hoursRatio(day.spentHours, day.allocatedHours)}
             </span>
           {/if}
         </div>
@@ -218,7 +267,8 @@
           <span class="timesheet__status">({totalUtilizationLabel})</span>
         {:else}
           <span class="timesheet__status timesheet__status--progress">
-            {formatHours(weekData.totalSpent)}/{formatHours(weekData.totalAllocated)} ({totalUtilizationLabel})
+            {@render hoursRatio(formatTotalHours(weekData.totalSpent), formatTotalHours(weekData.totalAllocated))}
+            ({totalUtilizationLabel})
           </span>
         {/if}
       </div>
@@ -284,12 +334,15 @@
   }
 
   .timesheet__grid {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: 5.5rem var(--timesheet-day-tracks,) 6rem;
+    overflow-x: auto;
   }
 
   .timesheet__row {
-    display: flex;
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
     border-bottom: 1px solid var(--color-border);
   }
 
@@ -309,8 +362,7 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    width: 100px;
-    padding: 0.75rem 1rem;
+    padding: 0.75rem;
     font-size: var(--text-sm);
     color: var(--color-text-secondary);
     background-color: var(--color-bg-secondary);
@@ -318,31 +370,39 @@
   }
 
   .timesheet__header-cell {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.25rem;
-    padding: 0.5rem;
+    display: grid;
+    container: timesheet-day / inline-size;
     text-align: center;
     border-right: 1px solid var(--color-border);
   }
 
-  .timesheet__header-cell:last-of-type {
-    border-right: none;
+  .timesheet__header-cell--offday {
+    background-color: var(--color-bg-tertiary);
+    font-style: italic;
   }
 
   .timesheet__header-cell--today {
-    background-color: var(--timesheet-today-header-bg);
     box-shadow: inset 0 -1px 0 var(--timesheet-today-border);
   }
 
+  .timesheet__header-cell--today:not(.timesheet__header-cell--offday) {
+    background-color: var(--timesheet-today-header-bg);
+  }
+
   .timesheet__day-label {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
+    display: grid;
+    align-content: center;
     gap: 0.25rem;
+    padding: 0.5rem 0.125rem;
+    white-space: nowrap;
+  }
+
+  @container timesheet-day (min-width: 5rem) {
+    .timesheet__day-label {
+      grid-auto-flow: column;
+      justify-content: center;
+      align-items: baseline;
+    }
   }
 
   .timesheet__day-date {
@@ -353,22 +413,32 @@
 
   .timesheet__day-name {
     font-size: var(--text-xs);
-    color: var(--color-text-tertiary);
+    color: var(--color-text-secondary);
+  }
+
+  .timesheet__header-cell :global(.timesheet__day-help) {
+    display: grid;
+    cursor: help;
+    scroll-margin-inline: 0.5rem;
+  }
+
+  .timesheet__header-cell :global(.timesheet__day-help:focus-visible) {
+    outline: 2px solid var(--color-accent-primary);
+    outline-offset: -2px;
+  }
+
+  .timesheet__header-cell :global([role='tooltip']) {
+    font-style: normal;
   }
 
   .timesheet__cell {
-    flex: 1;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 0.5rem;
+    padding: 0.5rem 0.25rem;
     border-right: 1px solid var(--color-border);
     position: relative;
     min-height: 48px;
-  }
-
-  .timesheet__cell:last-of-type {
-    border-right: none;
   }
 
   .timesheet__cell--offday {
@@ -376,6 +446,8 @@
   }
 
   .timesheet__cell--conflict {
+    flex-direction: column;
+    gap: 0.25rem;
     background-color: var(--color-warning-50);
   }
 
@@ -388,10 +460,11 @@
     box-shadow: inset 0 0 0 1px var(--timesheet-today-border);
   }
 
-  .timesheet__value {
+  .timesheet__cell :global(.timesheet__value) {
     display: flex;
     align-items: center;
     justify-content: center;
+    max-width: 100%;
     padding: 0.25rem;
     background: transparent;
     border: none;
@@ -399,26 +472,42 @@
     border-radius: var(--radius-sm, 4px);
   }
 
-  .timesheet__value:disabled {
+  .timesheet__cell :global(.timesheet__value:disabled) {
     cursor: default;
     opacity: 0.5;
   }
 
-  :global(.timesheet__input) {
-    width: 50px;
+  .timesheet__cell :global(.hours-bar) {
+    min-width: 0;
+  }
+
+  .timesheet__cell :global(.hours-bar__bars) {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .timesheet__cell :global(.timesheet__input) {
+    inline-size: 100%;
+    max-inline-size: 50px;
+    margin-inline: auto;
+    padding-inline: 0.125rem;
     text-align: center;
   }
 
-  :global(.timesheet__conflict-icon) {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    color: var(--color-warning-500);
+  .timesheet__conflict-dot {
+    align-self: flex-end;
+    flex-shrink: 0;
+    inline-size: 0.375rem;
+    block-size: 0.375rem;
+    border-radius: 50%;
+    background-color: var(--color-warning-600);
+  }
+
+  :global(.dark) .timesheet__conflict-dot {
+    background-color: var(--color-warning-400);
   }
 
   .timesheet__total-cell {
-    flex-shrink: 0;
-    width: 100px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -437,25 +526,29 @@
     flex-direction: row;
     flex-wrap: wrap;
     gap: 0.25rem;
-    white-space: nowrap;
   }
 
   .timesheet__status-cell {
-    flex: 1;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 0.5rem;
+    padding: 0.5rem 0.125rem;
     border-right: 1px solid var(--color-border);
-  }
-
-  .timesheet__status-cell:last-of-type {
-    border-right: none;
   }
 
   .timesheet__status {
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+
+  .timesheet__status-label {
+    white-space: nowrap;
+    cursor: help;
+  }
+
+  .timesheet__status-amount {
+    white-space: nowrap;
   }
 
   .timesheet__status--empty {

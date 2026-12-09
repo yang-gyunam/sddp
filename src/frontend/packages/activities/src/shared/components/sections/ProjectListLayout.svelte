@@ -64,6 +64,7 @@
     display: grid;
     grid-template-columns: var(--space-6) minmax(0, 1fr);
     gap: var(--space-1) var(--space-2);
+    container: effort-member / inline-size;
   }
 
   .project-list-layout :global(.member-card__avatar) {
@@ -76,15 +77,17 @@
   }
 
   .project-list-layout :global(.member-card__meta) {
-    grid-column: 1 / -1;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0 var(--space-2);
+    grid-column: 2;
   }
 
-  .project-list-layout :global(.member-card__meta-item) {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  @container effort-member (max-width: 8rem) {
+    .project-list-layout :global(.member-card__meta) {
+      grid-column: 1 / -1;
+      column-gap: 0.125rem;
+    }
+
+    .project-list-layout :global(.member-card__meta-item:nth-child(odd) .member-card__meta-count) {
+      margin-inline-end: 0.125rem;
+    }
   }
 </style>

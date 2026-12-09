@@ -10,14 +10,16 @@ This repository contains **SDDP Free**, released under the [Apache 2.0 license](
 
 ## Key features
 
+Select a feature to view its demo GIF. On GitHub, use Cmd-click (macOS) or Ctrl-click (Windows/Linux) to open it in a new tab.
+
 | Feature | What you can do |
 | --- | --- |
-| Conversations and requirements | Record proposals, objections, and decisions in a project channel. Link the discussion to the requirement it explains. |
-| Spec reviews and versions | Compare a requirement with its spec side by side. Collect sign-offs, lock the approved version, and start a new version when the design changes. |
-| Diagrams and documents | Compare diagram revisions visually. Open a spec as an A4 document with a table of contents, then print it or save it as a PDF. |
-| Tasks and traceability | Assign work, track effort, and follow links between requirements, specs, tasks, and implementation files. |
-| Git File Viewer | Connect a public repository, browse files and their history in a read-only view, and open linked project records. |
-| Project knowledge | Define terms in a shared glossary, write Knowledge pages, and search across project records. |
+| <a href="docs/assets/readme/05-conversations-and-requirements.gif?raw=true" target="_blank" rel="noopener">Conversations and requirements</a> | Record proposals, objections, and decisions in a project channel. Link the discussion to the requirement it explains. |
+| <a href="docs/assets/readme/06-spec-reviews-and-versions.gif?raw=true" target="_blank" rel="noopener">Spec reviews and versions</a> | Compare a requirement with its spec side by side. Collect sign-offs, lock the approved version, and start a new version when the design changes. |
+| <a href="docs/assets/readme/07-diagrams-and-documents.gif?raw=true" target="_blank" rel="noopener">Diagrams and documents</a> | Compare diagram revisions visually. Open a spec as an A4 document with a table of contents, then print it or save it as a PDF. |
+| <a href="docs/assets/readme/08-tasks-and-traceability.gif?raw=true" target="_blank" rel="noopener">Tasks and traceability</a> | Assign work, track effort, and follow links between requirements, specs, tasks, and implementation files. |
+| <a href="docs/assets/readme/09-git-file-viewer.gif?raw=true" target="_blank" rel="noopener">Git File Viewer</a> | Connect a public repository, browse files and their history in a read-only view, and open linked project records. |
+| <a href="docs/assets/readme/10-project-knowledge-and-search.gif?raw=true" target="_blank" rel="noopener">Project knowledge</a> | Define terms in a shared glossary, write Knowledge pages, and search across project records. |
 
 ## Example
 

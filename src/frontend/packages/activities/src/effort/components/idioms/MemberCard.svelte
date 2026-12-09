@@ -25,6 +25,13 @@
   );
 </script>
 
+{#snippet producedItem(label: string, count: number)}
+  <span class="member-card__meta-item" title={`${label} ${count}`}>
+    <span>{label}</span>
+    <span class="member-card__meta-count">{count}</span>
+  </span>
+{/snippet}
+
 <Button
   variant="unstyled"
   class="member-card {isSelected ? 'member-card--selected' : ''} {className}"
@@ -38,18 +45,10 @@
     <div class="member-card__member-info">
       <span class="member-card__name">{member.userName}</span>
       <div class="member-card__meta" aria-label="Produced items">
-        <span class="member-card__meta-item" title="Req {member.requirementsCreated}"
-          >Req {member.requirementsCreated}</span
-        >
-        <span class="member-card__meta-item" title="Spec {member.specsCreated}"
-          >Spec {member.specsCreated}</span
-        >
-        <span class="member-card__meta-item" title="Gloss {member.glossaryTermsCreated}"
-          >Gloss {member.glossaryTermsCreated}</span
-        >
-        <span class="member-card__meta-item" title="Art {member.artifactsCreated}"
-          >Art {member.artifactsCreated}</span
-        >
+        {@render producedItem('Req', member.requirementsCreated)}
+        {@render producedItem('Specs', member.specsCreated)}
+        {@render producedItem('Gloss', member.glossaryTermsCreated)}
+        {@render producedItem('Art', member.artifactsCreated)}
       </div>
     </div>
   </div>
@@ -148,15 +147,31 @@
   }
 
   .member-card__meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem 0.5rem;
+    display: grid;
+    grid-template-columns: repeat(2, max-content minmax(0, max-content));
+    gap: 0.125rem 0.1875rem;
     font-size: var(--text-2xs, 0.65rem);
     color: var(--color-text-tertiary);
   }
 
   .member-card__meta-item {
+    display: grid;
+    grid-column: span 2;
+    grid-template-columns: subgrid;
+  }
+
+  .member-card__meta-item > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .member-card__meta-count {
     font-variant-numeric: tabular-nums;
+  }
+
+  .member-card__meta-item:nth-child(odd) .member-card__meta-count {
+    margin-inline-end: 0.375rem;
   }
 
   /* Numeric Values */

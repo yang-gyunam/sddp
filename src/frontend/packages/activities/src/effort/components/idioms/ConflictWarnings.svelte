@@ -29,12 +29,17 @@
 
 {#if conflicts.length > 0}
   <div class="conflicts {className}">
-    <Button variant="unstyled" class="conflicts__header" onclick={() => (isExpanded = !isExpanded)}>
-      <div class="conflicts__header-left">
-        <Icon name="alert-triangle" size="sm" class="conflicts__icon" />
-        <span class="conflicts__title">Allocation Conflicts</span>
+    <Button
+      variant="unstyled"
+      class="conflicts__header"
+      aria-expanded={isExpanded}
+      onclick={() => (isExpanded = !isExpanded)}
+    >
+      <Icon name="alert-triangle" size="sm" class="conflicts__icon" />
+      <span class="conflicts__title">Allocation Conflicts</span>
+      <span class="conflicts__count">
         <Badge variant="warning" size="sm">{formatNumber(conflicts.length)}</Badge>
-      </div>
+      </span>
       <Icon
         name={isExpanded ? 'chevron-up' : 'chevron-down'}
         size="sm"
@@ -74,6 +79,7 @@
 
 <style>
   .conflicts {
+    container: conflicts / inline-size;
     background-color: var(--color-warning-50);
     border: 1px solid var(--color-warning-200);
     border-radius: var(--radius-lg, 8px);
@@ -85,30 +91,26 @@
     border-color: rgba(245, 158, 11, 0.3);
   }
 
-  .conflicts__header {
-    display: flex;
+  .conflicts :global(.conflicts__header) {
+    display: grid;
+    grid-template-columns: auto minmax(0, max-content) auto 1fr;
     align-items: center;
-    justify-content: space-between;
+    gap: 0.5rem;
     width: 100%;
     padding: 0.75rem 1rem;
+    text-align: left;
     background: transparent;
     border: none;
     cursor: pointer;
     transition: background-color 150ms ease-in-out;
   }
 
-  .conflicts__header:hover {
+  .conflicts :global(.conflicts__header:hover) {
     background-color: var(--color-warning-100);
   }
 
-  :global(.dark) .conflicts__header:hover {
+  :global(.dark) .conflicts :global(.conflicts__header:hover) {
     background-color: rgba(245, 158, 11, 0.15);
-  }
-
-  .conflicts__header-left {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
   }
 
   :global(.conflicts__icon) {
@@ -119,6 +121,7 @@
     font-size: var(--text-sm);
     font-weight: 600;
     color: var(--color-warning-800);
+    overflow-wrap: anywhere;
   }
 
   :global(.dark) .conflicts__title {
@@ -126,7 +129,41 @@
   }
 
   :global(.conflicts__chevron) {
+    justify-self: end;
     color: var(--color-warning-600);
+  }
+
+  @container conflicts (max-width: 12rem) {
+    .conflicts :global(.conflicts__header) {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 0.25rem;
+      padding-inline: 0.5rem;
+    }
+
+    .conflicts__title {
+      grid-column: 1 / -1;
+      grid-row: 2;
+    }
+
+    .conflicts :global(.conflicts__icon) {
+      grid-column: 1;
+      grid-row: 1;
+    }
+
+    .conflicts__count {
+      grid-column: 2;
+      grid-row: 1;
+      justify-self: start;
+    }
+
+    .conflicts :global(.conflicts__chevron) {
+      grid-column: 3;
+      grid-row: 1;
+    }
+
+    .conflicts__list :global(.conflicts__item) {
+      padding-inline: 0.5rem;
+    }
   }
 
   .conflicts__list {
@@ -137,7 +174,7 @@
     border-color: rgba(245, 158, 11, 0.3);
   }
 
-  .conflicts__item {
+  .conflicts__list :global(.conflicts__item) {
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
@@ -151,26 +188,27 @@
     transition: background-color 150ms ease-in-out;
   }
 
-  :global(.dark) .conflicts__item {
+  :global(.dark) .conflicts__list :global(.conflicts__item) {
     border-color: rgba(245, 158, 11, 0.2);
   }
 
-  .conflicts__item:last-child {
+  .conflicts__list :global(.conflicts__item:last-child) {
     border-bottom: none;
   }
 
-  .conflicts__item:hover {
+  .conflicts__list :global(.conflicts__item:hover) {
     background-color: var(--color-warning-100);
   }
 
-  :global(.dark) .conflicts__item:hover {
+  :global(.dark) .conflicts__list :global(.conflicts__item:hover) {
     background-color: rgba(245, 158, 11, 0.15);
   }
 
   .conflicts__item-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.75rem;
+    gap: 0.25rem 0.75rem;
   }
 
   .conflicts__user {

@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v0.11.2] - 2026-12-10
+
+### Effort
+
+- Keep dates, Hours and Status aligned in a shared weekly grid. Dates and weekdays switch between one and two lines based on the width of the detail panel.
+- Display logged and allocated hours as `6 / 12` under **Status (h)**, with long ratios breaking after the slash.
+- Show the reason for a non-working date on hover or keyboard focus. The tooltip fits inside split panels and uses a light background in dark mode.
+- Align the counts under member names, keep the Allocation Conflicts control visible in narrow panels, and mark daily conflicts with an orange dot above the Hours bars.
+
+### Feature demos
+
+- Open an animated demo from each feature in the README table.
+- Follow a task into the updated Effort screen and then to a related specification in Traceability.
+- Mouse movement and click indicators show which controls are used in the recorded workflows.
+
 ## [v0.11.1] - 2026-12-09
 
 ### Security
