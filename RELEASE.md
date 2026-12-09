@@ -1,14 +1,9 @@
-# SDDP v0.11.2 — Free Edition
-
-## Effort and allocation conflicts
-
-- Weekly dates, Hours and Status share the same columns as you resize or split a panel. Narrow tables scroll horizontally.
-- Read logged and allocated hours as `6 / 12` under **Status (h)**. An orange dot identifies allocation conflicts above the Hours bars.
-- Hover over or focus an italicized non-working date to see its reason. In dark mode, the tooltip uses a light background for contrast.
+# SDDP v0.11.3 — Free Edition
 
 ## README feature demos
 
-- Open a feature in the README to watch its workflow. The Tasks and traceability demo includes the updated Effort screen.
+- Browse all six demo GIFs at the end of the README.
+- Tap a feature on mobile or click it on desktop to scroll to the matching demo.
 
 ## Installation and upgrades
 

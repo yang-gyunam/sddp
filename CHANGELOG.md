@@ -2,7 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
-## [v0.11.2] - 2026-12-10
+## [v0.11.3] - 2026-12-10
+
+### README feature demos
+
+- Tap a feature to scroll to its demo within the README.
+- Browse all six GIFs together at the end of the page.
+- View the demos directly in the README on mobile browsers.
+
+## [v0.11.2] - Pending publication
 
 ### Effort
 

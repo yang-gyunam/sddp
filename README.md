@@ -10,16 +10,16 @@ This repository contains **SDDP Free**, released under the [Apache 2.0 license](
 
 ## Key features
 
-Select a feature to view its demo GIF. On GitHub, use Cmd-click (macOS) or Ctrl-click (Windows/Linux) to open it in a new tab.
+Select a feature to jump to its demo GIF below.
 
 | Feature | What you can do |
 | --- | --- |
-| <a href="docs/assets/readme/05-conversations-and-requirements.gif?raw=true" target="_blank" rel="noopener">Conversations and requirements</a> | Record proposals, objections, and decisions in a project channel. Link the discussion to the requirement it explains. |
-| <a href="docs/assets/readme/06-spec-reviews-and-versions.gif?raw=true" target="_blank" rel="noopener">Spec reviews and versions</a> | Compare a requirement with its spec side by side. Collect sign-offs, lock the approved version, and start a new version when the design changes. |
-| <a href="docs/assets/readme/07-diagrams-and-documents.gif?raw=true" target="_blank" rel="noopener">Diagrams and documents</a> | Compare diagram revisions visually. Open a spec as an A4 document with a table of contents, then print it or save it as a PDF. |
-| <a href="docs/assets/readme/08-tasks-and-traceability.gif?raw=true" target="_blank" rel="noopener">Tasks and traceability</a> | Assign work, track effort, and follow links between requirements, specs, tasks, and implementation files. |
-| <a href="docs/assets/readme/09-git-file-viewer.gif?raw=true" target="_blank" rel="noopener">Git File Viewer</a> | Connect a public repository, browse files and their history in a read-only view, and open linked project records. |
-| <a href="docs/assets/readme/10-project-knowledge-and-search.gif?raw=true" target="_blank" rel="noopener">Project knowledge</a> | Define terms in a shared glossary, write Knowledge pages, and search across project records. |
+| [Conversations and requirements](#conversations-and-requirements) | Record proposals, objections, and decisions in a project channel. Link the discussion to the requirement it explains. |
+| [Spec reviews and versions](#spec-reviews-and-versions) | Compare a requirement with its spec side by side. Collect sign-offs, lock the approved version, and start a new version when the design changes. |
+| [Diagrams and documents](#diagrams-and-documents) | Compare diagram revisions visually. Open a spec as an A4 document with a table of contents, then print it or save it as a PDF. |
+| [Tasks and traceability](#tasks-and-traceability) | Assign work, track effort, and follow links between requirements, specs, tasks, and implementation files. |
+| [Git File Viewer](#git-file-viewer) | Connect a public repository, browse files and their history in a read-only view, and open linked project records. |
+| [Project knowledge](#project-knowledge) | Define terms in a shared glossary, write Knowledge pages, and search across project records. |
 
 ## Example
 
@@ -115,3 +115,29 @@ make lint
 - **Source** — [API](src/backend/Sddp.Api/) · [Web client](src/frontend/packages/web/) · [Database scripts](scripts/db/README.md)
 - **Documentation** — [Public guide](docs/public-guide.md) · [Free edition scope](docs/public-guide.md#free-edition-support-scope) · [Artifact generation](docs/public-guide.md#artifact-generation-scope) · [Changelog](CHANGELOG.md)
 - **Contributing** — [Issues and suggestions](https://github.com/yang-gyunam/sddp/issues) · [Report a vulnerability privately](SECURITY.md) · [Third-party notices](NOTICE)
+
+## Feature demos
+
+### Conversations and requirements
+
+![Opening a project conversation and following its link to a requirement](docs/assets/readme/05-conversations-and-requirements.gif)
+
+### Spec reviews and versions
+
+![Comparing a specification with its source requirement and reviewing version history](docs/assets/readme/06-spec-reviews-and-versions.gif)
+
+### Diagrams and documents
+
+![Comparing diagram revisions and opening a specification in document view](docs/assets/readme/07-diagrams-and-documents.gif)
+
+### Tasks and traceability
+
+![Following a task into Effort and opening a related specification in Traceability](docs/assets/readme/08-tasks-and-traceability.gif)
+
+### Git File Viewer
+
+![Browsing a repository file and opening its related project records](docs/assets/readme/09-git-file-viewer.gif)
+
+### Project knowledge
+
+![Looking up glossary terms and searching project knowledge](docs/assets/readme/10-project-knowledge-and-search.gif)
