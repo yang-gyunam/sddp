@@ -140,6 +140,26 @@ for archive in api-data gitea-data gitea-config; do
   if [[ -f "$path" ]]; then verify_backup_tar "$path"; fi
 done
 
+has_attachment=no
+if [[ -f "$BACKUP_DIR/backup-manifest.json" ]]; then
+  has_attachment="$(python3 - "$BACKUP_DIR/backup-manifest.json" <<'PYATTACHMENT'
+import json, sys
+with open(sys.argv[1]) as manifest:
+    print('yes' if json.load(manifest).get('deploymentAttachment') else 'no')
+PYATTACHMENT
+)"
+  deployment_recovery="$ROOT_DIR/scripts/upgrade/deployment-recovery.py"
+  if [[ ! -f "$deployment_recovery" ]]; then
+    deployment_recovery="$ROOT_DIR/scripts/upgrade/deployment-recovery.pro.py"
+  fi
+  if [[ -f "$deployment_recovery" ]]; then
+    python3 "$deployment_recovery" verify-metadata "$BACKUP_DIR"
+  elif [[ "$has_attachment" == yes ]]; then
+    echo 'ERROR: use the recovery tools for the recorded deployment attachment.' >&2
+    exit 1
+  fi
+fi
+
 if [[ -z "$REPORT_FILE" ]]; then
   REPORT_FILE="$BACKUP_DIR/reports/restore-check-report.json"
 fi
@@ -218,22 +238,9 @@ done
 
 table_checks_json="[${table_checks_json%,}]"
 
-if [[ "$check_restored" == false && -f "$BACKUP_DIR/backup-manifest.json" ]]; then
-  has_attachment="$(python3 - "$BACKUP_DIR/backup-manifest.json" <<'PYATTACHMENT'
-import json, sys
-with open(sys.argv[1]) as manifest:
-    print('yes' if json.load(manifest).get('deploymentAttachment') else 'no')
-PYATTACHMENT
-)"
-  if [[ "$has_attachment" == yes ]]; then
-    deployment_recovery="$ROOT_DIR/scripts/upgrade/deployment-recovery.py"
-    if [[ ! -f "$deployment_recovery" ]]; then
-      deployment_recovery="$ROOT_DIR/scripts/upgrade/deployment-recovery.pro.py"
-    fi
-    if [[ ! -f "$deployment_recovery" ]] || ! python3 "$deployment_recovery" verify \
-      "$BACKUP_DIR" "$DB_CONTAINER" "$POSTGRES_USER" "$check_db"; then
-      failure_messages+=("deployment attachment restore verification failed")
-    fi
+if [[ "$check_restored" == false && "$has_attachment" == yes ]]; then
+  if ! python3 "$deployment_recovery" verify "$BACKUP_DIR" "$DB_CONTAINER" "$POSTGRES_USER" "$check_db"; then
+    failure_messages+=("deployment attachment restore verification failed")
   fi
 fi
 

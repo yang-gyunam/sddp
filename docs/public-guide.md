@@ -35,7 +35,7 @@ BusyBox source and Alpine build references. [Third-party notices](../NOTICE)
 
 Run commands from the Free release directory unless a `cd` command says otherwise.
 
-## Install SDDP Free 0.11
+## Install SDDP Free
 
 Free signs users in against its PostgreSQL user database. The same CLI installs SDDP on a fresh
 database and provides backup and project snapshot commands after installation. For an existing
@@ -43,7 +43,8 @@ database, use the [restart instructions](#quick-start-docker-only) or [release u
 
 ```bash
 dotnet pack src/backend/Sddp.Operations.Cli -c Release -o ./cli-packages
-dotnet tool install Sddp.Operations.Cli --tool-path ./cli --source ./cli-packages --version 0.11.0
+dotnet tool install Sddp.Operations.Cli --tool-path ./cli --source ./cli-packages \
+  --version "$(dotnet msbuild src/backend/Sddp.Operations.Cli/Sddp.Operations.Cli.csproj -getProperty:Version)"
 ./cli/sddp-cli --version
 ./cli/sddp-cli install --help
 ```
@@ -174,7 +175,7 @@ recovery on a separate host.
 
 Open **Settings → Project → General → Snapshots** to create, list or restore project snapshots in the browser.
 The `sddp-cli snapshot` commands use the same authenticated project API. Use the
-[Free installation CLI](#install-sddp-free-011) and run `./cli/sddp-cli -h` for the command list.
+[Free installation CLI](#install-sddp-free) and run `./cli/sddp-cli -h` for the command list.
 Use `./cli/sddp-cli snapshot restore -h` or `./cli/sddp-cli backup verify -h` for required
 options and a shell example. Use `./cli/sddp-cli --version` to check the installed build.
 

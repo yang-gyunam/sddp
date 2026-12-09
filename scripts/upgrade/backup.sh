@@ -42,7 +42,7 @@ Options:
   --front-container <n>   Front container name (default: $backup_default_stack-front)
   --gitea-container <n>   Optional Gitea container (default: API name with -gitea suffix)
   --gitea-config-path <p> Gitea configuration directory (default: /data/gitea/conf)
-  --compose-file <path>   Compose file used by the deployment
+  --compose-file <path>   Base Compose file for manually created containers
   --postgres-user <name>  Postgres user (default: $backup_default_user)
   --postgres-db <name>    Postgres database (default: $backup_default_database)
   -h, --help              Show this help
@@ -101,11 +101,37 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "$gitea_override" ]]; then GITEA_CONTAINER="${API_CONTAINER%-api}-gitea"; fi
-deployment_dir="$(cd "$(dirname "$COMPOSE_FILE")" && pwd)"
-COMPOSE_FILE="$deployment_dir/$(basename "$COMPOSE_FILE")"
-[[ -f "$COMPOSE_FILE" ]] || { echo 'ERROR: deployment Compose file not found.' >&2; exit 1; }
+labels="$(docker container inspect --format '{{index .Config.Labels "com.docker.compose.project"}}{{"\n"}}{{index .Config.Labels "com.docker.compose.project.working_dir"}}{{"\n"}}{{index .Config.Labels "com.docker.compose.project.config_files"}}{{"\n"}}{{index .Config.Labels "com.docker.compose.project.environment_file"}}{{"\n"}}.' "$API_CONTAINER")"
+{
+  IFS= read -r compose_project
+  IFS= read -r deployment_dir
+  IFS= read -r compose_files
+  IFS= read -r compose_env_files
+} <<< "$labels"
+if [[ -n "$compose_files" || -n "$deployment_dir" ]]; then
+  if [[ -z "$compose_project" || -z "$compose_files" || ! -d "$deployment_dir" ]]; then
+    echo 'ERROR: the API container has incomplete Compose deployment labels.' >&2
+    exit 1
+  fi
+  compose_command=(docker compose --project-name "$compose_project" --project-directory "$deployment_dir" --profile '*')
+  if [[ -n "$compose_env_files" ]]; then
+    IFS=, read -r -a env_files <<< "$compose_env_files"
+    for file in "${env_files[@]}"; do compose_command+=(--env-file "$file"); done
+  fi
+  IFS=, read -r -a files <<< "$compose_files"
+  COMPOSE_FILE="${files[0]}"
+  for file in "${files[@]}"; do compose_command+=(-f "$file"); done
+  compose_hashes="$("${compose_command[@]}" config --hash '*')"
+  verify_backup_compose_hashes "$compose_project" "$compose_hashes"
+else
+  compose_project=""
+  deployment_dir="$(cd "$(dirname "$COMPOSE_FILE")" && pwd)"
+  COMPOSE_FILE="$deployment_dir/$(basename "$COMPOSE_FILE")"
+  [[ -f "$COMPOSE_FILE" ]] || { echo 'ERROR: deployment Compose file not found.' >&2; exit 1; }
+  compose_command=(docker compose -f "$COMPOSE_FILE")
+fi
+compose_config="$("${compose_command[@]}" config --format json)"
 writer_roots=("$API_CONTAINER")
-compose_command=(docker compose -f "$COMPOSE_FILE")
 deployment_recovery="$ROOT_DIR/scripts/upgrade/deployment-recovery.py"
 if [[ ! -f "$deployment_recovery" ]]; then
   deployment_recovery="$ROOT_DIR/scripts/upgrade/deployment-recovery.pro.py"
@@ -113,11 +139,10 @@ fi
 attachment_writer=""
 attachment_database=""
 if [[ -f "$deployment_recovery" ]]; then
-  attachment="$(python3 "$deployment_recovery" describe "$deployment_dir" "$API_CONTAINER")"
+  attachment="$(python3 "$deployment_recovery" describe "$deployment_dir" "$API_CONTAINER" --resolved-compose <<< "$compose_config")"
   if [[ -n "$attachment" ]]; then
-    read -r attachment_writer attachment_database attachment_layer <<< "$attachment"
+    read -r attachment_writer attachment_database <<< "$attachment"
     writer_roots+=("$attachment_writer")
-    compose_command+=(-f "$deployment_dir/$attachment_layer")
   fi
 fi
 gitea_present=false
@@ -287,7 +312,15 @@ echo "[upgrade-backup] collecting docker metadata"
 "${compose_command[@]}" ps --format json > "$BACKUP_DIR/docker/docker-compose-ps.jsonl"
 "${compose_command[@]}" images > "$BACKUP_DIR/docker/docker-images.txt"
 "${compose_command[@]}" config > "$BACKUP_DIR/docker/docker-compose-resolved.yaml"
-"${compose_command[@]}" config --format json > "$BACKUP_DIR/docker/docker-compose-resolved.json"
+final_compose_config="$("${compose_command[@]}" config --format json)"
+if [[ "$final_compose_config" != "$compose_config" ]]; then
+  echo 'ERROR: Compose configuration changed during backup.' >&2
+  exit 1
+fi
+if [[ -n "$compose_project" ]]; then
+  verify_backup_compose_hashes "$compose_project" "$compose_hashes"
+fi
+printf '%s\n' "$compose_config" > "$BACKUP_DIR/docker/docker-compose-resolved.json"
 
 inspect_containers=("$DB_CONTAINER" "$API_CONTAINER")
 if [[ -n "$attachment_writer" ]]; then inspect_containers+=("$attachment_writer" "$attachment_database"); fi

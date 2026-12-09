@@ -158,8 +158,9 @@ function buildHeaders(
   return headers;
 }
 
-async function getAuthenticatedHeaders(options: FetchOptions): Promise<Record<string, string>> {
-  let sessionHeaders = getSessionHeaders(options.method);
+async function dispatchAuthenticated(endpoint: string, options: FetchOptions): Promise<Response> {
+  const { method = 'GET', body, formData, signal } = options;
+  let sessionHeaders = getSessionHeaders(method);
 
   if (!sessionHeaders) {
     const outcome = await tryRefreshToken(options);
@@ -167,13 +168,34 @@ async function getAuthenticatedHeaders(options: FetchOptions): Promise<Record<st
       throw refreshFailure(outcome);
     }
 
-    sessionHeaders = getSessionHeaders(options.method);
+    sessionHeaders = getSessionHeaders(method);
     if (!sessionHeaders) {
       throw new AuthExpiredError('Could not establish an authenticated session.');
     }
   }
 
-  return buildHeaders(options, sessionHeaders);
+  options.beforeDispatch?.();
+  return doFetch(endpoint, method, buildHeaders(options, sessionHeaders), body, formData, signal);
+}
+
+function bindMutationSession(options: FetchOptions, method: string): FetchOptions {
+  if (['GET', 'HEAD', 'OPTIONS', 'TRACE'].includes(method.toUpperCase())) return options;
+
+  const { user, sessionGeneration } = getAuthState();
+  return {
+    ...options,
+    beforeDispatch() {
+      options.beforeDispatch?.();
+      const current = getAuthState();
+      if (
+        current.sessionGeneration !== sessionGeneration ||
+        current.user?.id !== user?.id ||
+        current.user?.tenantId !== user?.tenantId
+      ) {
+        throw new AuthExpiredError('Your sign-in changed. Start the request again.');
+      }
+    },
+  };
 }
 
 /**
@@ -200,27 +222,14 @@ async function parseErrorResponse(response: Response): Promise<{
  * If refresh fails, throws AuthExpiredError and clears auth state.
  */
 export async function fetchWithAuth<T>(endpoint: string, options: FetchOptions = {}): Promise<T> {
-  const { method = 'GET', body, formData } = options;
-  const headers = await getAuthenticatedHeaders(options);
-
-  options.beforeDispatch?.();
-  const response = await doFetch(endpoint, method, headers, body, formData, options.signal);
+  const request = bindMutationSession(options, options.method ?? 'GET');
+  const response = await dispatchAuthenticated(endpoint, request);
 
   // 401 Unauthorized → refresh the session and retry once
   if (response.status === 401) {
-    const outcome = await tryRefreshToken(options);
+    const outcome = await tryRefreshToken(request);
     if (outcome === 'authenticated') {
-      const retryHeaders = await getAuthenticatedHeaders(options);
-      options.beforeDispatch?.();
-      const retryResponse = await doFetch(
-        endpoint,
-        method,
-        retryHeaders,
-        body,
-        formData,
-        options.signal
-      );
-      return handleResponse<T>(retryResponse);
+      return handleResponse<T>(await dispatchAuthenticated(endpoint, request));
     }
     throw refreshFailure(outcome);
   }

@@ -12,7 +12,6 @@
     <Description>Operations command-line tool for the Spec-Driven Design Platform.</Description>
     <Authors>SDDP</Authors>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
-    <Version>0.11.0</Version>
   </PropertyGroup>
   <Import Project="Pro/Pro.targets" Condition="Exists('$(MSBuildProjectDirectory)/Pro/Pro.targets')" />
   <ItemGroup>

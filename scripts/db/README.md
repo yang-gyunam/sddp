@@ -4,7 +4,7 @@ This directory contains the tracked public database provisioning files for SDDP.
 
 ## Entry Points
 
-For a new Free installation, use the [installation CLI](../../docs/public-guide.md#install-sddp-free-011).
+For a new Free installation, use the [installation CLI](../../docs/public-guide.md#install-sddp-free).
 It checks the target database before provisioning. Use `install --seed-test` for a local trial
 or [supply the first administrator password](../../docs/public-guide.md#install-on-a-production-host)
 for a production database. The following Make commands run individual database tasks:

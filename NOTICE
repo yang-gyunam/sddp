@@ -92,7 +92,7 @@ StackExchange.Redis
   License: MIT
   Copyright: (c) Stack Exchange, Inc.
 
-Microsoft.AspNetCore.SignalR.StackExchangeRedis 10.0.15
+Microsoft.AspNetCore.SignalR.StackExchangeRedis 10.0.16
   License: MIT
   Copyright: (c) Microsoft Corporation
 

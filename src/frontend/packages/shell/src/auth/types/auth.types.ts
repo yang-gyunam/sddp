@@ -30,7 +30,11 @@ export interface AuthState {
   signInUrl?: string;
   /** Tenants available to a verified browser session before a tenant is selected. */
   signInTenantIds?: string[];
-  sessionStatus?: 'checking' | 'active' | 'anonymous' | 'expired' | 'unavailable';
+  /**
+   * 'unavailable' means a refresh could not reach the server -- the session is still believed
+   * good and nothing was cleared. 'replaced' makes the workspace restart under the new login.
+   */
+  sessionStatus?: 'checking' | 'active' | 'anonymous' | 'expired' | 'unavailable' | 'replaced';
 }
 
 /**

@@ -3,7 +3,7 @@
 # Build: make docker-build-base
 # Usage: legacy/optional (not required for the default Dockerfile build)
 
-ARG DOTNET_ASPNET_IMAGE=mcr.microsoft.com/dotnet/aspnet:10.0.15@sha256:12b1135f5f8b3c0a214f2a680ff2033dff4f684f445d6c697d9524ceeb303586
+ARG DOTNET_ASPNET_IMAGE=mcr.microsoft.com/dotnet/aspnet:10.0.16@sha256:e4f02c02f087efd118ac2d279306df7ef2c686945dd9e42e53a5666564830cd7
 FROM ${DOTNET_ASPNET_IMAGE}
 
 # Install runtime native deps needed by Npgsql (GSSAPI)

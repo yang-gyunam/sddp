@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v0.11.1] - 2026-12-09
+
+### Security
+
+- Update the Free API image to .NET and ASP.NET Core 10.0.16, including the SignalR WebSocket cleanup fix (CVE-2026-133299).
+- Pin source and container builds to .NET SDK 10.0.405, which enforces NuGet package source mappings consistently across locales (CVE-2026-136567).
+- Update the API's JWT bearer authentication and ASP.NET Core OpenAPI packages to 10.0.16.
+
+### Installation and recovery
+
+- Use the release's version when building the API, web and operations CLI. The install commands read the CLI version from the checked-out source.
+- Open the installation files for your chosen version from GitHub Releases or check out that release's tag.
+- Include the running deployment's Compose file order in backup and recovery checks so site overrides are preserved.
+
 ## [v0.11.0] - 2026-12-08
 
 ### Installation and sign-in

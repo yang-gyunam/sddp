@@ -375,6 +375,10 @@
     // Subscribe to auth state changes
     authUnsubscribe = authStore.subscribe((state) => {
       authState = state;
+      if (state.sessionStatus === 'replaced') {
+        // Bootstrap the new login in a fresh workspace without restoring the previous route.
+        window.location.replace('/');
+      }
     });
 
     // Subscribe to layout store
@@ -1466,7 +1470,7 @@
 </script>
 
 <!-- Loading Screen (auth check or app initialization in progress) -->
-{#if authState.isLoading || (authState.isAuthenticated && appInitializing)}
+{#if authState.isLoading || authState.sessionStatus === 'replaced' || (authState.isAuthenticated && appInitializing)}
   <div class="min-h-screen flex items-center justify-center bg-[var(--color-bg-primary)]">
     <Spinner size="xl" />
   </div>

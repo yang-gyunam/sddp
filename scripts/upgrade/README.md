@@ -73,7 +73,18 @@ bash scripts/upgrade/restore-check.sh --backup-root "$BACKUP_ROOT"
 
 Set `BACKUP_ROOT` to your private backup directory. Use `backup.sh --help` and `restore-check.sh --help`
 for the installation defaults and explicit overrides. Set `POSTGRES_USER` and `POSTGRES_DB` in the shell
-or pass the corresponding flags for a customized database. `restore-check.sh` verifies checksums and
+or pass the corresponding flags for a customized database. For a Compose-managed API, the backup uses
+the project name, working directory, ordered Compose files and any explicit environment files recorded
+on its container. Supply the same interpolation variables used at startup. A configuration hash mismatch
+on an existing service stops the backup before publication. For containers started outside Compose,
+use `--compose-file` to identify the deployment configuration.
+
+A bundled identity deployment must include its configuration and database in the same generation.
+Capture stops if the deployed services or installed configuration indicate a bundled deployment and
+the generated state is incomplete. Restore verification also checks that the identity attachment
+matches the captured deployment.
+
+`restore-check.sh` verifies checksums and
 the structure of any API and Git tar files. It restores to a new temporary database and records its
 verdict under the generation's `reports` directory. Verify file contents, Git revisions, permissions,
 and service startup in the recovery environment.

@@ -18,9 +18,9 @@
     <PackageReference Include="Quartz.Serialization.SystemTextJson" Version="3.14.0" />
     <!-- MediatR v13.0.0 introduced dual commercial and open-source licensing. Review licensing with legal before upgrading the pinned package. -->
     <PackageReference Include="MediatR" Version="[12.4.1]" />
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.10" />
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.10" />
-    <PackageReference Include="Microsoft.OpenApi" Version="2.7.5" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
+    <PackageReference Include="Microsoft.OpenApi" Version="2.13.0" />
     <PackageReference Include="Markdig" Version="0.37.0" />
     <PackageReference Include="Scalar.AspNetCore" Version="2.0.36" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.10">

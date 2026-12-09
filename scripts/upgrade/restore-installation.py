@@ -107,6 +107,8 @@ def prepare(generation, target):
         raise ValueError('Backup predates edition and release recording. Use the documented host recovery procedure.')
     if edition != manifest['edition'] or release != manifest['release']:
         raise ValueError('Backup edition and release must match the recovery installation')
+    recovery = deployment_recovery() if RECOVERY_EXTENSION is not None or manifest.get('deploymentAttachment') else None
+    attachment = recovery['backup_attachment'](generation, manifest) if recovery is not None else None
     database = manifest['database']['name']
     if database in SYSTEM_DATABASES or len(database) > 63:
         raise ValueError('Expected an application database in the backup')
@@ -160,8 +162,8 @@ def prepare(generation, target):
         'dbImage': container['Image'], 'postgresUser': user, 'database': database,
         'assets': assets, 'writerFenceCheck': fence, 'writerFenceGeneration': fence_generation,
     }
-    if attachment := manifest.get('deploymentAttachment'):
-        plan['deploymentAttachment'] = deployment_recovery()['restore_plan'](
+    if attachment is not None:
+        plan['deploymentAttachment'] = recovery['restore_plan'](
             generation, target.get('deploymentAttachment'), attachment, ROOT, identity, backed_up,
             fence_status, executable, pg_query, command)
         destination = Path(plan['deploymentAttachment']['destination'])

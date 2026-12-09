@@ -63,8 +63,7 @@ function readCookie(name: string): string | null {
   }
 }
 
-function getCsrfHeader(): Record<string, string> {
-  const token = readCookie(csrfCookieName);
+function getCsrfHeader(token = readCookie(csrfCookieName)): Record<string, string> {
   return token ? { 'X-CSRF-Token': token } : {};
 }
 
@@ -73,20 +72,38 @@ function getSessionMarker(): string | null {
   return readCookie(cookieSession ? csrfCookieName : databaseSessionCookieName);
 }
 
-function setAuthenticatedState(state: AuthState, newLogin = false): void {
+function replaceWorkspaceSession(): void {
+  cookieSessionRevision++;
+  clearLocalAuthState('replaced');
+}
+
+function hasReplacedBrowserSession(): boolean {
+  const state = authStore.get();
+  if (state.sessionStatus === 'replaced') return true;
+  if (!state.isAuthenticated || signingOut || getSessionMarker() === knownSessionMarker)
+    return false;
+
+  replaceWorkspaceSession();
+  return true;
+}
+
+function setAuthenticatedState(state: AuthState, newLogin = false): boolean {
   const previous = authStore.get();
   const marker = getSessionMarker();
-  if (
-    newLogin ||
-    !previous.isAuthenticated ||
+  const sessionChanged =
     previous.user?.id !== state.user?.id ||
     previous.user?.tenantId !== state.user?.tenantId ||
-    knownSessionMarker !== marker
-  ) {
+    knownSessionMarker !== marker;
+  if (!newLogin && previous.isAuthenticated && sessionChanged) {
+    replaceWorkspaceSession();
+    return false;
+  }
+  if (newLogin || !previous.isAuthenticated) {
     sessionGeneration++;
   }
   knownSessionMarker = marker;
   authStore.set({ ...state, sessionGeneration });
+  return true;
 }
 
 /** Capture the authenticated browser session without exposing a cookie or freezing a bearer token. */
@@ -145,14 +162,17 @@ export function isAuthenticated(): boolean {
 
 /** Hub HTTP requests use cookies in both modes and need CSRF only for an active browser session. */
 export function getBrowserSessionCsrfHeaders(): Record<string, string> {
-  return cookieSession && authStore.get().isAuthenticated ? getCsrfHeader() : {};
+  return cookieSession ? (getSessionHeaders('POST') ?? {}) : {};
 }
 
 /** Return headers for the active transport, or null when there is no usable session. */
 export function getSessionHeaders(method = 'GET'): Record<string, string> | null {
+  if (signingOut || hasReplacedBrowserSession()) return null;
   if (cookieSession) {
     if (!authStore.get().isAuthenticated) return null;
-    return ['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase()) ? {} : getCsrfHeader();
+    if (['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase())) return {};
+    // The server checks this marker against the ticket attached when the browser sends the request.
+    return knownSessionMarker ? { 'X-CSRF-Token': knownSessionMarker } : null;
   }
   const token = getAccessToken();
   return token ? { Authorization: `Bearer ${token}` } : null;
@@ -179,6 +199,7 @@ export class TenantSelectionRequiredError extends Error {
 }
 
 export async function login(credentials: LoginRequest): Promise<LoginResponse> {
+  if (hasReplacedBrowserSession()) throw new Error('Your sign-in changed in another tab.');
   if (cookieSession || discoverCookieSession) {
     throw new Error('Use the sign-in method configured for this installation.');
   }
@@ -289,6 +310,11 @@ export async function login(credentials: LoginRequest): Promise<LoginResponse> {
  * Logout - clear tokens and state
  */
 export async function logout(): Promise<void> {
+  const headers =
+    cookieSession && authStore.get().isAuthenticated
+      ? getCsrfHeader(knownSessionMarker)
+      : getCsrfHeader();
+  if (hasReplacedBrowserSession()) throw new Error('Your sign-in changed in another tab.');
   cookieSessionRevision++;
   signingOut = true;
   authStore.update((state) => ({ ...state, sessionGeneration: ++sessionGeneration }));
@@ -300,7 +326,7 @@ export async function logout(): Promise<void> {
         method: 'POST',
         credentials: 'include',
         ...(cookieSession ? { redirect: 'error' as const } : {}),
-        headers: getCsrfHeader(),
+        headers,
       }
     );
     if (cookieSession && !response.ok && response.status !== 401) {
@@ -334,8 +360,11 @@ export async function logout(): Promise<void> {
  * Clear local auth state without calling logout API
  * Used when refresh fails - no session exists to invalidate
  */
-function clearLocalAuthState(): void {
-  const sessionStatus = authStore.get().isAuthenticated ? 'expired' : 'anonymous';
+function clearLocalAuthState(
+  sessionStatus: AuthState['sessionStatus'] = authStore.get().isAuthenticated
+    ? 'expired'
+    : 'anonymous'
+): void {
   accessToken = null;
   tokenExpiresAt = null;
   knownSessionMarker = null;
@@ -396,7 +425,10 @@ async function performTokenRefresh(revision: number): Promise<RefreshOutcome> {
   // rejects a refresh with no CSRF header — which logged a console error on every cold load
   // and buried real 403s in the noise.
   const marker = getSessionMarker();
-  const isCurrent = () => revision === cookieSessionRevision && getSessionMarker() === marker;
+  const isCurrent = () =>
+    revision === cookieSessionRevision &&
+    !hasReplacedBrowserSession() &&
+    getSessionMarker() === marker;
   const csrfHeader = getCsrfHeader();
   if (Object.keys(csrfHeader).length === 0) {
     // Retrying will not produce a cookie. This is "there is no session", not "cannot reach it".
@@ -467,13 +499,16 @@ async function performTokenRefresh(revision: number): Promise<RefreshOutcome> {
         updatedAt: new Date().toISOString(),
       };
 
-      setAuthenticatedState({
-        user,
-        isAuthenticated: true,
-        isLoading: false,
-        requirePasswordChange,
-        sessionStatus: 'active',
-      });
+      if (
+        !setAuthenticatedState({
+          user,
+          isAuthenticated: true,
+          isLoading: false,
+          requirePasswordChange,
+          sessionStatus: 'active',
+        })
+      )
+        return 'rejected';
     } else {
       // No user data but token is valid - just mark as not loading
       authStore.update((state) => ({
@@ -534,14 +569,14 @@ async function completeCookieSession(
   if (user) {
     accessToken = null;
     tokenExpiresAt = null;
-    setAuthenticatedState({
+    const established = setAuthenticatedState({
       user,
       isAuthenticated: true,
       isLoading: false,
       sessionStatus: 'active',
       signInUrl: session.signInUrl,
     });
-    return 'authenticated';
+    return established ? 'authenticated' : 'rejected';
   }
   if (isTransientStatus(response.status)) {
     markCookieSessionUnavailable();
@@ -559,7 +594,8 @@ async function refreshSession(): Promise<RefreshOutcome> {
       cookieSession = await discoverCookieSession();
       discoverCookieSession = undefined;
     }
-    if (revision !== cookieSessionRevision || signingOut) return 'rejected';
+    if (revision !== cookieSessionRevision || signingOut || hasReplacedBrowserSession())
+      return 'rejected';
     if (!cookieSession) return performTokenRefresh(revision);
 
     const marker = getSessionMarker();
@@ -571,7 +607,10 @@ async function refreshSession(): Promise<RefreshOutcome> {
     return await completeCookieSession(
       response,
       cookieSession,
-      () => revision === cookieSessionRevision && getSessionMarker() === marker
+      () =>
+        revision === cookieSessionRevision &&
+        !hasReplacedBrowserSession() &&
+        getSessionMarker() === marker
     );
   } catch {
     if (revision !== cookieSessionRevision) return 'rejected';
@@ -588,18 +627,28 @@ export async function selectCookieSessionTenant(tenantId: string): Promise<void>
 
   const revision = cookieSessionRevision;
   const marker = getSessionMarker();
-  const response = await fetch(session.tenantUrl, {
+  const isCurrent = () => revision === cookieSessionRevision && getSessionMarker() === marker;
+  let response = await fetch(session.tenantUrl, {
     method: 'POST',
     credentials: 'include',
     redirect: 'error',
-    headers: { 'Content-Type': 'application/json', ...getCsrfHeader() },
+    headers: { 'Content-Type': 'application/json', ...(marker ? { 'X-CSRF-Token': marker } : {}) },
     body: JSON.stringify({ tenantId }),
   });
-  const outcome = await completeCookieSession(
-    response,
-    session,
-    () => revision === cookieSessionRevision && getSessionMarker() === marker
-  );
+  if (response.status === 409) {
+    const conflict = await response
+      .clone()
+      .json()
+      .catch(() => ({}));
+    if (conflict?.errorCode === 'TENANT_ALREADY_SELECTED' && isCurrent()) {
+      response = await fetch(session.sessionUrl, {
+        credentials: 'include',
+        redirect: 'error',
+        cache: 'no-store',
+      });
+    }
+  }
+  const outcome = await completeCookieSession(response, session, isCurrent);
   if (outcome !== 'authenticated') {
     throw new Error('Could not sign in to the selected tenant.');
   }
@@ -643,6 +692,7 @@ export async function changePassword(currentPassword: string, newPassword: strin
   if (cookieSession) throw new Error('Manage your password with your sign-in provider.');
 
   const doRequest = (): Promise<Response> => {
+    if (hasReplacedBrowserSession()) throw new Error('Your sign-in changed in another tab.');
     const token = getAccessToken();
     return fetch(`${config.getBaseApiUrl()}/auth/change-password`, {
       method: 'POST',
