@@ -1,5 +1,6 @@
 // @sddp/activities/projects - Idioms
 export { default as StatusBadge } from './StatusBadge.svelte';
+export { default as ProjectStatusNotice } from './ProjectStatusNotice.svelte';
 export { default as TimelineEventItem } from './TimelineEventItem.svelte';
 
 // Card components

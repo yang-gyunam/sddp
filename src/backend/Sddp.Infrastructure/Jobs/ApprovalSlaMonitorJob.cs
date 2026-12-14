@@ -40,6 +40,10 @@ public class ApprovalSlaMonitorJob
                     COALESCE(sp.sla_hours, 24) AS ""SlaHours"",
                     COALESCE(sp.reminder_at_percent, '50,100,200') AS ""ReminderAtPercent""
                 FROM sign_offs so
+                INNER JOIN projects pr
+                    ON pr.id = so.project_id
+                    AND pr.tenant_id = so.tenant_id
+                    AND pr.is_active = true
                 INNER JOIN specs s ON s.id = so.spec_id AND s.is_active = true
                 INNER JOIN users u ON u.id = so.stakeholder_id
                 INNER JOIN persons p ON p.id = u.person_id

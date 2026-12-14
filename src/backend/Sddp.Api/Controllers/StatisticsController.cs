@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Sddp.Abstractions.Constants;
 using Sddp.Abstractions.DTOs;
+using Sddp.Abstractions.Enums;
 using Sddp.Api.Authorization;
 using Sddp.Api.Services;
 
@@ -10,6 +11,7 @@ namespace Sddp.Api.Controllers;
 [Route("api/system/statistics")]
 [Authorize(Policy = "RequireAdmin")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+[ProjectWrite(ProjectWriteKind.NoContentChange, "Statistics consent is an installation setting, not project content.")]
 public sealed class StatisticsController(WeeklyStatistics statistics) : BaseApiController
 {
     [HttpGet]

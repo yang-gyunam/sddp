@@ -24,7 +24,21 @@ public interface IScopedAuthorizationService
         GlobalUniqueId? projectId,
         IReadOnlyCollection<RoleType> roleTypes,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The permissions and scoped role types of each project, read with a fixed number of queries.
+    /// Each entry equals what <see cref="GetPermissionsAsync"/> and <see cref="HasAnyRoleAsync"/> give
+    /// for that project alone.
+    /// </summary>
+    Task<IReadOnlyDictionary<GlobalUniqueId, ProjectAuthority>> GetProjectAuthoritiesAsync(
+        GlobalUniqueId userId,
+        GlobalUniqueId tenantId,
+        IReadOnlyCollection<GlobalUniqueId> projectIds,
+        CancellationToken cancellationToken = default);
 }
+
+/// <summary>A user's permissions and role types inside one project.</summary>
+public sealed record ProjectAuthority(IReadOnlyList<string> Permissions, IReadOnlyList<RoleType> RoleTypes);
 
 /// <summary>
 /// Resolves active roles for the current tenant and project instead of trusting JWT role claims.
@@ -46,11 +60,55 @@ public sealed class ScopedAuthorizationService : IScopedAuthorizationService
         if (roles.Count == 0) return [];
         var permissions = await _unitOfWork.Repository<Permission>().FindAsync(p => p.IsActive, cancellationToken);
         if (roles.Any(r => r.Type == RoleType.Admin))
-            return permissions.Where(p => p.IsActive).Select(p => p.Code).Distinct().Order().ToArray();
+            return PermissionCodes(roles, permissions, []);
         var roleIds = roles.Select(r => r.Id).ToHashSet();
         var mappings = await _unitOfWork.Repository<RolePermission>().FindAsync(
             m => m.IsActive && roleIds.Contains(m.RoleId), cancellationToken);
-        var permissionIds = mappings.Where(m => m.IsActive).Select(m => m.PermissionId).ToHashSet();
+        return PermissionCodes(roles, permissions, mappings);
+    }
+
+    public async Task<IReadOnlyDictionary<GlobalUniqueId, ProjectAuthority>> GetProjectAuthoritiesAsync(
+        GlobalUniqueId userId,
+        GlobalUniqueId tenantId,
+        IReadOnlyCollection<GlobalUniqueId> projectIds,
+        CancellationToken cancellationToken = default)
+    {
+        var result = new Dictionary<GlobalUniqueId, ProjectAuthority>();
+        if (projectIds.Count == 0) return result;
+        var (assignments, rolesById) = await LoadTenantRolesAsync(userId, tenantId, cancellationToken);
+        IReadOnlyList<Permission> permissions = [];
+        IReadOnlyList<RolePermission> mappings = [];
+        if (rolesById.Count > 0)
+        {
+            permissions = await _unitOfWork.Repository<Permission>().FindAsync(p => p.IsActive, cancellationToken);
+            var roleIds = rolesById.Keys.ToHashSet();
+            mappings = await _unitOfWork.Repository<RolePermission>().FindAsync(
+                m => m.IsActive && roleIds.Contains(m.RoleId), cancellationToken);
+        }
+
+        foreach (var projectId in projectIds.Distinct())
+        {
+            var roles = ScopeRoles(assignments, rolesById, projectId);
+            result[projectId] = new ProjectAuthority(
+                PermissionCodes(roles, permissions, mappings),
+                roles.Select(role => role.Type).Distinct().ToArray());
+        }
+
+        return result;
+    }
+
+    /// <summary>The permission codes granted by <paramref name="scopedRoles"/>; an admin role grants every active one.</summary>
+    private static string[] PermissionCodes(
+        IReadOnlyCollection<Role> scopedRoles,
+        IReadOnlyList<Permission> permissions,
+        IReadOnlyList<RolePermission> mappings)
+    {
+        if (scopedRoles.Count == 0) return [];
+        if (scopedRoles.Any(r => r.Type == RoleType.Admin))
+            return permissions.Where(p => p.IsActive).Select(p => p.Code).Distinct().Order().ToArray();
+        var roleIds = scopedRoles.Select(r => r.Id).ToHashSet();
+        var permissionIds = mappings.Where(m => m.IsActive && roleIds.Contains(m.RoleId))
+            .Select(m => m.PermissionId).ToHashSet();
         return permissions.Where(p => p.IsActive && permissionIds.Contains(p.Id))
             .Select(p => p.Code).Distinct().Order().ToArray();
     }
@@ -113,6 +171,16 @@ public sealed class ScopedAuthorizationService : IScopedAuthorizationService
         GlobalUniqueId? projectId,
         CancellationToken cancellationToken)
     {
+        var (assignments, rolesById) = await LoadTenantRolesAsync(userId, tenantId, cancellationToken);
+        return ScopeRoles(assignments, rolesById, projectId);
+    }
+
+    /// <summary>The user's active assignments in the tenant and their active roles.</summary>
+    private async Task<(IReadOnlyList<UserRole> Assignments, Dictionary<GlobalUniqueId, Role> RolesById)> LoadTenantRolesAsync(
+        GlobalUniqueId userId,
+        GlobalUniqueId tenantId,
+        CancellationToken cancellationToken)
+    {
         var assignments = await _unitOfWork.Repository<UserRole>().FindAsync(
             assignment => assignment.IsActive
                 && assignment.UserId == userId
@@ -124,23 +192,28 @@ public sealed class ScopedAuthorizationService : IScopedAuthorizationService
 
         if (assignments.Count == 0)
         {
-            return [];
+            return (assignments, []);
         }
 
         var assignedRoleIds = assignments.Select(assignment => assignment.RoleId).ToHashSet();
         var roles = await _unitOfWork.Repository<Role>().FindAsync(
             role => role.IsActive && assignedRoleIds.Contains(role.Id),
             cancellationToken);
-        roles = roles.Where(role => role.IsActive).ToList();
-        var rolesById = roles.ToDictionary(role => role.Id);
+        return (assignments, roles.Where(role => role.IsActive).ToDictionary(role => role.Id));
+    }
 
+    private static IReadOnlyList<Role> ScopeRoles(
+        IReadOnlyList<UserRole> assignments,
+        Dictionary<GlobalUniqueId, Role> rolesById,
+        GlobalUniqueId? projectId)
+    {
         var scopedRoleIds = assignments
             .Where(assignment => rolesById.TryGetValue(assignment.RoleId, out var role)
                 && IsAssignmentInScope(assignment, role.Type, projectId))
             .Select(assignment => assignment.RoleId)
             .ToHashSet();
 
-        return roles.Where(role => scopedRoleIds.Contains(role.Id)).ToList();
+        return rolesById.Values.Where(role => scopedRoleIds.Contains(role.Id)).ToList();
     }
 
     private static bool IsAssignmentInScope(

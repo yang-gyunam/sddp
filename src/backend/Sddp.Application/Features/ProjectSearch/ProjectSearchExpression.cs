@@ -19,7 +19,17 @@ public sealed class ProjectSearchExpression
     // Reuse the lexer across requests and keep the assembly identical across staging paths.
     private static readonly Regex Lexer = new(@"""[^""]*""|[()]|[^\s()""]+|""", RegexOptions.CultureInvariant);
 
-    public ProjectSearchExpression(string text, string mode, string field)
+    /// <summary>Every readable item. A search for one day has no text to match.</summary>
+    public static ProjectSearchExpression Everything() => new();
+
+    private ProjectSearchExpression()
+    {
+        _tokens = [];
+        _field = "all";
+        Predicate = "TRUE";
+    }
+
+    public ProjectSearchExpression(string? text, string mode, string field)
     {
         if (string.IsNullOrWhiteSpace(text) || text.Length > 240 || mode is not ("AND" or "OR") ||
             field is not ("all" or "title" or "body" or "path"))
@@ -32,7 +42,7 @@ public sealed class ProjectSearchExpression
             if (string.IsNullOrWhiteSpace(word)) continue;
             if (word.StartsWith('"'))
             {
-                if (word.Length < 3 || string.IsNullOrWhiteSpace(word[1..^1])) throw Invalid("따옴표 안에 검색할 문구를 입력하세요.");
+                if (word.Length < 3 || string.IsNullOrWhiteSpace(word[1..^1])) throw Invalid("Enter a search phrase inside the quotation marks.");
                 tokens.Add(new(word[1..^1], true, true));
             }
             else
@@ -52,7 +62,7 @@ public sealed class ProjectSearchExpression
         }
         _tokens = expanded.ToArray();
         Predicate = Disjunction();
-        if (_position != _tokens.Length) throw Invalid("검색식의 괄호를 확인하세요.");
+        if (_position != _tokens.Length) throw Invalid("Check the parentheses in the search query.");
     }
 
     private string Disjunction()
@@ -74,10 +84,10 @@ public sealed class ProjectSearchExpression
         if (Take("("))
         {
             var inner = Disjunction();
-            if (!Take(")")) throw Invalid("닫는 괄호를 입력하세요.");
+            if (!Take(")")) throw Invalid("Add a closing parenthesis.");
             return inner;
         }
-        if (_position == _tokens.Length || !_tokens[_position].Literal) throw Invalid("AND 또는 OR 양쪽에 검색어를 입력하세요.");
+        if (_position == _tokens.Length || !_tokens[_position].Literal) throw Invalid("Enter a search term on both sides of AND or OR.");
         var term = _tokens[_position++];
         var value = term.Text;
         var n = _terms.Count;

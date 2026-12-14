@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Sddp.Abstractions.Constants;
 using Sddp.Abstractions.DTOs;
+using Sddp.Abstractions.Enums;
 using Sddp.Abstractions.ValueObjects;
 using Sddp.Api.Authorization;
 using Sddp.Api.Constants;
@@ -363,6 +364,7 @@ public class ArtifactsController : BaseApiController
                 guidance.RegenerationUnavailableMessage));
     }
 
+    [ProjectWrite(ProjectWriteKind.NoContentChange, "Compares stored hashes with the files and stores nothing.")]
     [HttpPost("verify")]
     [ResourceScopeExempt("Verification endpoint: the artifact id arrives in the body rather than the route, and the handler refuses an artifact whose ProjectId differs from the requested project.")]
     [RequirePermission(PermissionCodes.GenerationExecute)]

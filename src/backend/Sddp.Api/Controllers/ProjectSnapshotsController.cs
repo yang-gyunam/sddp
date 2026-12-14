@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Sddp.Abstractions.Constants;
 using Sddp.Abstractions.DTOs;
+using Sddp.Abstractions.Enums;
 using Sddp.Abstractions.ValueObjects;
 using Sddp.Api.Authorization;
 using Sddp.Api.Constants;
@@ -54,6 +55,7 @@ public class ProjectSnapshotsController : BaseApiController
     /// Create a new snapshot (backup all project data)
     /// POST /api/projects/{projectId}/snapshots
     /// </summary>
+    [ProjectWrite(ProjectWriteKind.NoContentChange, "Takes a backup copy and leaves the project's content unchanged.")]
     [HttpPost]
     [ResourceScope<Project>("projectId")]
     [RequirePermission(PermissionCodes.ProjectUpdate)]

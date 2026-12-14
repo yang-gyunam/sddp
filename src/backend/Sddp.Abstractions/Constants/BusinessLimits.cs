@@ -14,4 +14,10 @@ public static class BusinessLimits
     /// Maximum number of active projects per tenant.
     /// </summary>
     public const int MaxActiveProjectsPerTenant = 5;
+
+    /// <summary>
+    /// Maximum number of projects per tenant that are neither archived nor discarded.
+    /// Checked when a project is created.
+    /// </summary>
+    public const int MaxProjectsPerTenant = 10;
 }

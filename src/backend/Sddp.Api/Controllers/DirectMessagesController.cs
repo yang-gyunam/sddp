@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Sddp.Abstractions.Constants;
 using Sddp.Abstractions.DTOs;
+using Sddp.Abstractions.Enums;
 using Sddp.Abstractions.ValueObjects;
 using Sddp.Api.Authorization;
 using Sddp.Api.Security;
@@ -19,6 +20,7 @@ namespace Sddp.Api.Controllers;
 [SensitiveRead("conversations")]
 [Route("api/conversations")]
 [Authorize]
+[ProjectWrite(ProjectWriteKind.NoContentChange, "Direct messages have no project.")]
 public class DirectMessagesController : BaseApiController
 {
     private readonly ISender _sender;

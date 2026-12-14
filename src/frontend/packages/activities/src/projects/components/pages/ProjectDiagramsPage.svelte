@@ -1,5 +1,6 @@
 <!-- Activity: Projects > Diagrams -->
 <script lang="ts">
+  import ProjectStatusNotice from '../idioms/ProjectStatusNotice.svelte';
   import { onDestroy, untrack } from 'svelte';
   import { Icon, IconButton, Button, Input, Spinner } from '@sddp/ui';
   import {
@@ -207,6 +208,7 @@
         />{/if}
     {/snippet}
   </PageHeader>
+  <ProjectStatusNotice {projectId} />
   <PageBody class="p-0">
     <SidebarDetailLayout>
       {#snippet sidebar()}

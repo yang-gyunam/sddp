@@ -16,6 +16,7 @@
     updateTabState,
     formatDateByPreference,
   } from '@sddp/shell';
+  import { setProjectStatusInSidebar } from '../../../projects/stores/project.store';
   import { IconButton, Input, Switch, Textarea, Button, Spinner } from '@sddp/ui';
   import type { ProjectSettings, ProjectSnapshot } from '../../types';
   import { type ProjectStatus, PROJECT_STATUS_CONFIG } from '../../../projects/types';
@@ -272,6 +273,7 @@
           break;
       }
       projectStatus = (result.status as ProjectStatus) || 'planning';
+      setProjectStatusInSidebar(projectId, projectStatus);
       toast.success(`Project ${action}d successfully`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : `Failed to ${action} project`);

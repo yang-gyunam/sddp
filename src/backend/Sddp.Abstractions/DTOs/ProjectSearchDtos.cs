@@ -10,3 +10,13 @@ public sealed record ProjectSearchPage(IReadOnlyList<ProjectSearchHit> Items, IR
 
 /// <summary>A private saved chat with its currently readable search text.</summary>
 public sealed record ProjectSearchChatDocument(string Key, string Title, string Body, string Location, DateTimeOffset UpdatedAt);
+
+/// <summary>A day with at least one readable item, as a date in the requested time zone.</summary>
+public sealed record ProjectActivityDay(DateOnly Date, int Count);
+
+/// <summary>
+/// The days of a range that have items. Days without items are omitted. StartYear is the year of
+/// the earliest day with an item the caller can read, for the list of years to choose from.
+/// </summary>
+public sealed record ProjectActivityCalendar(DateOnly From, DateOnly To, string TimeZone, int StartYear,
+    IReadOnlyList<ProjectActivityDay> Days);

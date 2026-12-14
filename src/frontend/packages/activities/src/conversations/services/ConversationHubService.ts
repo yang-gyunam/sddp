@@ -286,22 +286,18 @@ export class ConversationHubService {
     const reconnectingConnection = this.connection;
     reconnectingConnection.onreconnected(async () => {
       if (this.connection !== reconnectingConnection) return;
-      setHubConnected(true);
-      this.invokeCallbacks('onConnectionStateChange', true);
-
-      // Report to problems panel (accumulate, don't clear)
-      reportInfo('Connection restored.', { source: 'SignalR', code: 'SIGNALR_RECONNECTED' });
 
       // Refresh presence state after reconnect
       reconnectingConnection.invoke('GetOnlineUsers').catch(console.error);
 
-      // Rejoin the conversation if we were in one
-      if (this.currentConversationId) {
-        await reconnectingConnection
-          .invoke('JoinConversation', this.currentConversationId)
-          .catch(console.error);
+      try {
+        await this.restoreConversation(reconnectingConnection);
+      } catch (error) {
+        // The connection was closed; its onclose starts the polling fallback, which tries again.
+        const err = error instanceof Error ? error : new Error('Failed to rejoin the conversation');
+        setHubConnectionError(err.message);
+        this.invokeCallbacks('onError', err);
       }
-      if (this.connection === reconnectingConnection) this.invokeCallbacks('onReconnected');
     });
 
     this.connection.onclose((error: Error | undefined) => {
@@ -323,6 +319,39 @@ export class ConversationHubService {
       // Signal that all reconnect attempts are exhausted
       this.invokeCallbacks('onFinalDisconnect', error);
     });
+  }
+
+  /**
+   * Finishes a recovery: an automatic reconnect, or a new connection that replaced one whose retries ran out.
+   * Either way the server knows a new connection that belongs to no conversation group, and the messages sent
+   * while it was down reached no one. The open conversation is joined again, and only then is the connection
+   * reported as restored and do the views reload (onReconnected).
+   *
+   * A failed join is not a recovery: the connection is closed and the error thrown. The polling fallback then
+   * keeps the app up to date and tries again, as after any connection that could not be restored.
+   */
+  private async restoreConversation(connection: signalR.HubConnection): Promise<void> {
+    const conversationId = this.currentConversationId;
+    try {
+      if (conversationId) await connection.invoke('JoinConversation', conversationId);
+    } catch (error) {
+      const err = error instanceof Error ? error : new Error('Failed to rejoin the conversation');
+      if (this.connection === connection) {
+        reportWarning(`Rejoining the conversation failed: ${err.message}`, {
+          source: 'SignalR',
+          code: 'SIGNALR_REJOIN_FAILED',
+        });
+        await connection.stop().catch(() => undefined);
+      }
+      throw err;
+    }
+    if (this.connection !== connection) return;
+
+    setHubConnected(true);
+    this.invokeCallbacks('onConnectionStateChange', true);
+    // Report to problems panel (accumulate, don't clear)
+    reportInfo('Connection restored.', { source: 'SignalR', code: 'SIGNALR_RECONNECTED' });
+    this.invokeCallbacks('onReconnected');
   }
 
   /**
@@ -372,15 +401,24 @@ export class ConversationHubService {
     this.isConnecting = true;
 
     try {
+      // A connection that closed (its automatic retries ran out) is replaced, and coming back on the new one
+      // is a recovery like an automatic reconnect. The first connection and one after disconnect() are not.
+      const recovering = this.connection?.state === signalR.HubConnectionState.Disconnected;
+
       // Create new connection if needed
       if (!this.connection || this.connection.state === signalR.HubConnectionState.Disconnected) {
         this.connection = this.buildConnection();
         this.setupEventHandlers();
       }
 
-      await this.connection.start();
-      setHubConnected(true);
-      this.invokeCallbacks('onConnectionStateChange', true);
+      const connection = this.connection;
+      await connection.start();
+      if (recovering) {
+        await this.restoreConversation(connection);
+      } else {
+        setHubConnected(true);
+        this.invokeCallbacks('onConnectionStateChange', true);
+      }
     } catch (error) {
       const err = error instanceof Error ? error : new Error('Connection failed');
       setHubConnectionError(err.message);
@@ -433,7 +471,10 @@ export class ConversationHubService {
    */
   async leaveConversation(conversationId: string): Promise<void> {
     if (!this.connection || this.connection.state !== signalR.HubConnectionState.Connected) {
-      return; // Not connected, nothing to do
+      // The server dropped the lost connection from its groups. Forget the conversation so that the
+      // recovery does not join a conversation the user has left.
+      if (this.currentConversationId === conversationId) this.currentConversationId = null;
+      return;
     }
 
     await this.connection.invoke('LeaveConversation', conversationId);

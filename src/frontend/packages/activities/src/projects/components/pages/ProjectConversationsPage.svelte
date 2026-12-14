@@ -1,5 +1,6 @@
 <!-- Activity: Projects > Nav: Conversations (project-{id}-conversations) | Screen ID: PRJ-DISC-001 -->
 <script lang="ts">
+  import ProjectStatusNotice from '../idioms/ProjectStatusNotice.svelte';
   import { createDetailChat } from '../../../ai/stores/detail-chat.svelte';
   import DetailChatPanel from '../../../ai/components/sections/DetailChatPanel.svelte';
   import DetailChatToggle from '../../../ai/components/idioms/DetailChatToggle.svelte';
@@ -1263,6 +1264,7 @@
       />
     {/snippet}
   </PageHeader>
+  <ProjectStatusNotice {projectId} />
 
   <PageBody class="p-0" scrollable={false}>
     <div class="h-full min-h-0" bind:clientWidth={conversationLayoutWidth}>

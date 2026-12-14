@@ -66,6 +66,27 @@ public class ProjectMembershipMiddleware
         }
 
         var projectId = tenantContext.ProjectId.Value;
+
+        // A discarded project is gone for everyone, admins included. Header-scoped endpoints never
+        // read the project row, so without this a tab opened before the discard could keep writing
+        // into the project.
+        var discarded = await unitOfWork.Repository<Project>().FindIncludingInactiveAsync(
+            project => project.Id == projectId && !project.IsActive,
+            context.RequestAborted);
+        if (discarded.Count > 0)
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            context.Response.ContentType = "application/json";
+            await context.Response.WriteAsync(
+                JsonSerializer.Serialize(new
+                {
+                    success = false,
+                    errorCode = "PROJECT_NOT_FOUND",
+                    errorMessage = "Project not found"
+                }, JsonOptions));
+            return;
+        }
+
         if (tenantContext.TenantId.HasValue
             && await authorizationService.HasAnyRoleAsync(
                 userId.Value,

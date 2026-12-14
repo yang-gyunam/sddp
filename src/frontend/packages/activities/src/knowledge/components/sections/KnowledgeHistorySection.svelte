@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Extensions } from '@tiptap/core';
   import { Button, Spinner } from '@sddp/ui';
+  import { formatDateWithOptions } from '@sddp/shell';
   import TiptapEditor from '../../../shared/components/controls/TiptapEditor.svelte';
   import type {
     KnowledgePage,
@@ -35,10 +36,10 @@
   }: Props = $props();
 
   function formatDate(value: string): string {
-    return new Intl.DateTimeFormat(undefined, {
+    return formatDateWithOptions(value, {
       dateStyle: 'medium',
       timeStyle: 'short',
-    }).format(new Date(value));
+    });
   }
 </script>
 

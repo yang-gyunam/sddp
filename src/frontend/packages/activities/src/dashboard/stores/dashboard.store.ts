@@ -42,6 +42,11 @@ const initialState: DashboardState = {
 };
 
 const knownNotificationIds = new Set<string>();
+// Counts the changes made here to the loaded notifications: one that arrived, one marked read. A page requested
+// before a change is older than the list, and putting it in would drop the change.
+let notificationChanges = 0;
+// A newer refresh or a store reset supersedes the whole load, including its retries.
+let notificationLoad = 0;
 
 export const dashboardStore = createStore<DashboardState>(initialState);
 
@@ -164,7 +169,19 @@ export function addActivity(activity: ActivityLogEntry): void {
 }
 
 // Notification Actions
-export function setNotifications(notifications: NotificationItem[], unreadCount: number): void {
+
+/**
+ * Replaces the loaded notifications with a page from the server. `requestedAt` is the value of
+ * `notificationRevision()` read before the request; when a change was made since, the page is older than the
+ * list and is not put in. Returns whether it was.
+ */
+export function setNotifications(
+  notifications: NotificationItem[],
+  unreadCount: number,
+  requestedAt?: number
+): boolean {
+  if (requestedAt !== undefined && requestedAt !== notificationChanges) return false;
+  notificationChanges++;
   for (const item of notifications) knownNotificationIds.add(item.id);
   dashboardStore.update((state) => ({
     ...state,
@@ -172,6 +189,37 @@ export function setNotifications(notifications: NotificationItem[], unreadCount:
     unreadCount,
     notificationsLoading: false,
   }));
+  return true;
+}
+
+export function notificationRevision(): number {
+  return notificationChanges;
+}
+
+/**
+ * Loads the first page of notifications. A page that a change overtook is requested again, up to three times
+ * in all; after that the list keeps what it has and the next refresh brings it up to date.
+ */
+export async function loadNotifications(
+  fetchPage: () => Promise<{ notifications: NotificationItem[]; unreadCount: number }>,
+  isCurrent: () => boolean = () => true
+): Promise<boolean> {
+  const load = ++notificationLoad;
+  const current = () => load === notificationLoad && isCurrent();
+  try {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const requestedAt = notificationChanges;
+      const page = await fetchPage();
+      if (!current()) return false;
+      if (setNotifications(page.notifications, page.unreadCount, requestedAt)) return true;
+    }
+  } catch (error) {
+    if (!current()) return false;
+    setNotificationsLoading(false);
+    throw error;
+  }
+  setNotificationsLoading(false);
+  return false;
 }
 
 export function setNotificationsLoading(loading: boolean): void {
@@ -190,6 +238,7 @@ export function addNotification(item: NotificationItem): boolean {
       if (knownNotificationIds.has(item.id)) return state;
       knownNotificationIds.add(item.id);
       inserted = true;
+      notificationChanges++;
       return {
         ...state,
         notifications: [item, ...state.notifications],
@@ -197,6 +246,7 @@ export function addNotification(item: NotificationItem): boolean {
       };
     }
     const updated = { ...existing, ...item, isRead: existing.isRead || item.isRead };
+    notificationChanges++;
     return {
       ...state,
       notifications: state.notifications.map((notification) =>
@@ -209,6 +259,7 @@ export function addNotification(item: NotificationItem): boolean {
 }
 
 export function markNotificationRead(id: string): void {
+  notificationChanges++;
   dashboardStore.update((state) => {
     const notifications = state.notifications.map((n) =>
       n.id === id ? { ...n, isRead: true } : n
@@ -219,6 +270,7 @@ export function markNotificationRead(id: string): void {
 }
 
 export function markAllNotificationsRead(): void {
+  notificationChanges++;
   dashboardStore.update((state) => ({
     ...state,
     notifications: state.notifications.map((n) => ({ ...n, isRead: true })),
@@ -228,6 +280,8 @@ export function markAllNotificationsRead(): void {
 
 export function clearDashboardData(): void {
   knownNotificationIds.clear();
+  notificationLoad++;
+  notificationChanges++;
   dashboardStore.reset();
 }
 
@@ -263,8 +317,7 @@ export function subscribeDashboard(
 }
 
 export function resetDashboardStore(): void {
-  knownNotificationIds.clear();
-  dashboardStore.reset();
+  clearDashboardData();
 }
 
 export type { DashboardState };

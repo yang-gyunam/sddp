@@ -1,36 +1,29 @@
-import type { Project } from '../../projects/types';
-import { getProjectCapabilities } from '../../shared/state/projectCapabilities';
+import type { ProjectWithBadges } from '../../projects/types';
 
 export interface SettingsProjectSummary {
   id: string;
   name: string;
 }
 
-/** Settings uses the same scoped permission as the project update API. */
-export async function getVisibleSettingsProjects(
-  projects: Project[],
-  tenantId: string,
-  load = getProjectCapabilities
-): Promise<SettingsProjectSummary[]> {
+/**
+ * Settings uses the same scoped permission as the project update API.
+ *
+ * The permissions come from the project list summary, which equals
+ * GET /projects/{id}/capabilities for each project. A project without them is hidden.
+ */
+export function getVisibleSettingsProjects(
+  projects: ProjectWithBadges[],
+  tenantId: string
+): SettingsProjectSummary[] {
   if (!tenantId) return [];
-  const visible = await Promise.all(
-    projects.map(async (project) => {
-      try {
-        const authority = await load(project.id, tenantId);
-        if (
-          authority.tenantId !== tenantId ||
-          authority.projectId !== project.id ||
-          !authority.canWrite ||
-          !authority.permissions.includes('project:update')
-        )
-          return null;
-        return { id: project.id, name: project.name };
-      } catch {
-        return null;
-      }
-    })
-  );
-  return visible.filter((project): project is SettingsProjectSummary => project !== null);
+  return projects
+    .filter(
+      (project) =>
+        project.tenantId === tenantId &&
+        project.authority?.canWrite === true &&
+        project.authority.permissions.includes('project:update')
+    )
+    .map((project) => ({ id: project.id, name: project.name }));
 }
 
 export function canAccessSettingsProject(

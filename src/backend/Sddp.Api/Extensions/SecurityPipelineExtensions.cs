@@ -33,6 +33,7 @@ public static partial class SecurityPipelineExtensions
         app.UseResourceScope();
         app.UseProjectMembership();
         app.UseAuthorization();
+        app.UseProjectStatusWrites();
         app.UseMiddleware<SensitiveReadMiddleware>();
 
         return app;

@@ -95,6 +95,12 @@ export interface ProjectDetail extends Project {
   members: ProjectMember[];
 }
 
+/** The caller's permissions in one project, as GET /projects/{id}/capabilities gives them. */
+export interface ProjectAuthority {
+  permissions: string[];
+  canWrite: boolean;
+}
+
 export interface ProjectWithBadges extends Project {
   badges: {
     conversations: number;
@@ -102,6 +108,14 @@ export interface ProjectWithBadges extends Project {
     specs: number;
     tasks: number;
   };
+  /** From the list summary. A display hint only: the server checks every mutation again. */
+  authority?: ProjectAuthority;
+}
+
+/** Projects that count toward the tenant limit (not archived, not discarded), and the limit. */
+export interface ProjectQuota {
+  used: number;
+  limit: number;
 }
 
 export type ProjectPageType =
@@ -215,6 +229,27 @@ export interface OwnershipItem {
 
 export interface ProjectOwnership {
   items: OwnershipItem[];
+}
+
+// ============================================
+// Activity Calendar Types
+// ============================================
+
+/** A calendar day (YYYY-MM-DD in the requested time zone) and the items that count on it. */
+export interface ProjectActivityDay {
+  date: string;
+  count: number;
+}
+
+/** Mirrors the backend ProjectActivityCalendar. Days without items are left out. */
+export interface ProjectActivityCalendar {
+  from: string;
+  to: string;
+  /** The zone the days were divided in: the current name of the one that was sent. */
+  timeZone: string;
+  /** The year of the earliest item the reader can see, or of the project itself. */
+  startYear: number;
+  days: ProjectActivityDay[];
 }
 
 // ============================================

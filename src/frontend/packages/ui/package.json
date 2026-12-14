@@ -12,6 +12,11 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./*.pro": {
+      "svelte": "./dist/*.pro.js",
+      "types": "./dist/*.pro.d.ts",
+      "default": "./dist/*.pro.js"
+    },
     "./controls": {
       "svelte": "./dist/controls/index.js",
       "types": "./dist/controls/index.d.ts",

@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Sddp.Abstractions.Enums;
 
 namespace Sddp.Abstractions.DTOs;
@@ -11,7 +12,30 @@ public record ProjectDto(
     UserRefDto Owner,
     string Status,
     string CreatedAt,
-    string UpdatedAt);
+    string UpdatedAt)
+{
+    /// <summary>Sidebar badges and permissions; only on GET /api/projects?include=summary.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ProjectSummaryDto? Summary { get; init; }
+}
+
+/// <summary>
+/// One project's sidebar badges and the caller's permissions in it. The permissions equal
+/// GET /api/projects/{id}/capabilities and are a display hint: mutations are checked again.
+/// </summary>
+public sealed record ProjectSummaryDto(ProjectBadgesDto Badges, IReadOnlyList<string> Permissions, bool CanWrite);
+
+/// <summary>
+/// Sidebar counts: conversations not archived, Draft requirements, InReview specs and InProgress
+/// tasks — the second value of each project detail statistic.
+/// </summary>
+public sealed record ProjectBadgesDto(int Conversations, int Requirements, int Specs, int Tasks)
+{
+    public static ProjectBadgesDto Empty { get; } = new(0, 0, 0, 0);
+}
+
+/// <summary>Projects of the tenant that count toward the project limit, and the limit.</summary>
+public sealed record ProjectQuotaDto(int Used, int Limit);
 
 public record ProjectDetailDto(
     string Id,

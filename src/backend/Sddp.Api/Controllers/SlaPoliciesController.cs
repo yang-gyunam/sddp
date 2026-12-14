@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Sddp.Abstractions.Constants;
 using Sddp.Abstractions.DTOs;
+using Sddp.Abstractions.Enums;
 using Sddp.Abstractions.ValueObjects;
 using Sddp.Api.Authorization;
 using Sddp.Api.Constants;
@@ -17,6 +18,7 @@ namespace Sddp.Api.Controllers;
 /// </summary>
 [Route("api/sla")]
 [Authorize]
+[ProjectWrite(ProjectWriteKind.Settings, "SLA policies are project settings.")]
 public class SlaPoliciesController : BaseApiController
 {
     private readonly ISender _sender;

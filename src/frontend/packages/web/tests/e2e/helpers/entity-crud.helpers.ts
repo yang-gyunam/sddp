@@ -971,3 +971,24 @@ export async function cleanup(
     }
   }
 }
+
+/**
+ * Discards a project a test created, so repeated runs do not fill the tenant project limit.
+ * A project already gone (404) is fine;
+ * anything else fails the run, because a leftover project would make the next run fail later.
+ */
+export async function discardE2eProject(
+  request: APIRequestContext,
+  token: string,
+  projectId: string | undefined,
+  tenantId?: string
+): Promise<void> {
+  if (!projectId) return;
+  const response = await request.delete(`${API_BASE}/projects/${projectId}`, {
+    headers: getAuthHeaders(token, tenantId, projectId),
+    failOnStatusCode: false,
+  });
+  if (response.status() !== 200 && response.status() !== 404) {
+    throw new Error(`Discarding E2E project ${projectId} failed: ${response.status()} ${await response.text()}`);
+  }
+}

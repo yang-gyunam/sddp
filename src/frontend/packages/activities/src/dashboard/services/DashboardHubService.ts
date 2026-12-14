@@ -44,7 +44,7 @@ export interface DashboardHubCallbacks {
   onNewNotification?: (payload: NotificationPayload) => void;
   onConnectionStateChange?: (connected: boolean) => void;
   onError?: (error: Error) => void;
-  /** Called when onclose fires (all reconnect attempts exhausted) */
+  /** Called when reconnection is exhausted or the dashboard subscription cannot be restored. */
   onFinalDisconnect?: (error?: Error) => void;
 }
 
@@ -130,19 +130,24 @@ export class DashboardHubService {
       showProblemsPanel();
     });
 
-    this.connection.onreconnected(() => {
+    const connection = this.connection;
+    connection.onreconnected(async () => {
+      if (this.connection !== connection) return;
+      if (this.currentView) {
+        try {
+          await this.subscribeDashboard(this.currentView, this.currentProjectId ?? undefined);
+        } catch (error) {
+          if (this.connection !== connection) return;
+          this.callbacks.onFinalDisconnect?.(
+            error instanceof Error ? error : new Error('Dashboard subscription failed')
+          );
+          return;
+        }
+      }
+      if (this.connection !== connection) return;
       this.callbacks.onConnectionStateChange?.(true);
-
-      // Update problems panel: warning → info
       problems.clearBySource('SignalR');
       reportInfo('Connection restored.', { source: 'SignalR', code: 'SIGNALR_RECONNECTED' });
-
-      // Resubscribe after reconnection
-      if (this.currentView) {
-        this.subscribeDashboard(this.currentView, this.currentProjectId ?? undefined).catch(
-          console.error
-        );
-      }
     });
 
     this.connection.onclose((error: Error | undefined) => {

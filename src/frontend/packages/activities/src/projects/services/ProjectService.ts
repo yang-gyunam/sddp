@@ -9,6 +9,7 @@ import type {
   ProjectDetail,
   ProjectMember,
   ProjectWithBadges,
+  ProjectQuota,
   UpdateProjectParams,
   ProjectOwnership,
   ProjectDataResetResult,
@@ -345,33 +346,87 @@ export async function getProjectsPage(
   };
 }
 
+function getRequiredCount(
+  record: Record<string, unknown>,
+  fieldName: string,
+  responseName: string
+) {
+  const value = record[fieldName];
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+    throw new Error(`Invalid ${responseName}: "${fieldName}" must be a count`);
+  }
+  return value;
+}
+
+function mapProjectWithSummary(raw: unknown, responseName: string): ProjectWithBadges {
+  const project = mapProjectApiResponse(raw, responseName);
+  assertRecord(raw, responseName);
+  const summary = raw['summary'];
+  assertRecord(summary, `${responseName}.summary`);
+  const badges = summary['badges'];
+  assertRecord(badges, `${responseName}.summary.badges`);
+  const permissions = summary['permissions'];
+  if (!Array.isArray(permissions) || !permissions.every((code) => typeof code === 'string')) {
+    throw new Error(`Invalid ${responseName}.summary: "permissions" must be strings`);
+  }
+  const canWrite = summary['canWrite'];
+  if (typeof canWrite !== 'boolean') {
+    throw new Error(`Invalid ${responseName}.summary: "canWrite" must be a boolean`);
+  }
+  const badgeName = `${responseName}.summary.badges`;
+  return {
+    ...project,
+    badges: {
+      conversations: getRequiredCount(badges, 'conversations', badgeName),
+      requirements: getRequiredCount(badges, 'requirements', badgeName),
+      specs: getRequiredCount(badges, 'specs', badgeName),
+      tasks: getRequiredCount(badges, 'tasks', badgeName),
+    },
+    authority: { permissions: [...permissions], canWrite },
+  };
+}
+
 /**
- * Get list of projects with badge counts
+ * Get list of projects with sidebar badges and the caller's permissions.
+ *
+ * One list request per 50 projects. The sidebar used to read every project's detail and
+ * capabilities, two requests per project on every app start.
  */
 export async function getProjectsWithBadges(tenantId: string): Promise<ProjectWithBadges[]> {
-  const projects = await getProjects(tenantId);
+  const projects: ProjectWithBadges[] = [];
+  for (let pageNumber = 1; ; pageNumber += 1) {
+    const params = new URLSearchParams({
+      include: 'summary',
+      pageNumber: String(pageNumber),
+      pageSize: '50',
+    });
+    const page = await fetchWithAuth<PagedResponse<unknown>>(`/projects?${params}`, { tenantId });
+    projects.push(
+      ...page.items.map((project, index) =>
+        mapProjectWithSummary(project, `projects[${projects.length + index}]`)
+      )
+    );
+    if (!page.hasNextPage) return projects;
+  }
+}
 
-  return Promise.all(
-    projects.map(async (project) => {
-      try {
-        const detail = await getProjectById(tenantId, project.id);
-        return {
-          ...project,
-          badges: {
-            conversations: detail.statistics.conversations.secondary,
-            requirements: detail.statistics.requirements.secondary,
-            specs: detail.statistics.specs.secondary,
-            tasks: detail.statistics.tasks?.secondary || 0,
-          },
-        };
-      } catch {
-        return {
-          ...project,
-          badges: { conversations: 0, requirements: 0, specs: 0, tasks: 0 },
-        };
-      }
-    })
-  );
+/** Projects of the tenant that count toward the project limit, and the limit. */
+export async function getProjectQuota(tenantId: string): Promise<ProjectQuota> {
+  const quota = await fetchWithAuth<unknown>('/projects/quota', { tenantId });
+  assertRecord(quota, 'project quota');
+  return {
+    used: getRequiredCount(quota, 'used', 'project quota'),
+    limit: getRequiredCount(quota, 'limit', 'project quota'),
+  };
+}
+
+/** Discards a Planning project. Its tabs must be closed by the caller. */
+export async function discardProject(tenantId: string, projectId: string): Promise<void> {
+  await fetchWithAuth<void>(`/projects/${encodeURIComponent(projectId)}`, {
+    method: 'DELETE',
+    tenantId,
+    projectId,
+  });
 }
 
 /**
@@ -736,6 +791,14 @@ export class ProjectService {
 
   getProjectsWithBadges(): Promise<ProjectWithBadges[]> {
     return getProjectsWithBadges(this.tenantId);
+  }
+
+  getProjectQuota(): Promise<ProjectQuota> {
+    return getProjectQuota(this.tenantId);
+  }
+
+  discardProject(projectId: string): Promise<void> {
+    return discardProject(this.tenantId, projectId);
   }
 
   getProjectById(projectId: string = this.projectId): Promise<ProjectDetail> {

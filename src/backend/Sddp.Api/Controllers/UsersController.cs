@@ -17,6 +17,7 @@ namespace Sddp.Api.Controllers;
 /// </summary>
 [Route("api/users")]
 [Authorize]
+[ProjectWrite(ProjectWriteKind.NoContentChange, "Users and their preferences belong to the tenant, not to a project.")]
 public class UsersController : BaseApiController
 {
     private readonly ISender _sender;

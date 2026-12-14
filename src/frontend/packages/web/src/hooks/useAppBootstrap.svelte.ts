@@ -15,7 +15,7 @@ import {
 } from '@sddp/shell';
 import { setupTabKeyboardShortcuts, commandPalette } from '@sddp/shell/stores';
 import { getAuthState } from '@sddp/shell/auth/stores';
-import { getMyNotifications, setNotifications } from '@sddp/activities/runtime';
+import { getMyNotifications, loadNotifications } from '@sddp/activities/runtime';
 import { initShortcuts } from '../lib/shortcuts';
 
 type ReferenceNavigateDetail = {
@@ -230,8 +230,7 @@ export function useAppBootstrap(params: AppBootstrapParams) {
         const tenantId = getAuthState().user?.tenantId;
         if (!tenantId) return;
         try {
-          const data = await getMyNotifications(tenantId, 1, 50);
-          setNotifications(data.notifications, data.unreadCount);
+          await loadNotifications(() => getMyNotifications(tenantId, 1, 50));
         } catch {
           // Silently ignore — network errors are handled elsewhere
         }

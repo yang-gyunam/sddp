@@ -10,6 +10,8 @@ import {
   isProjectPageType,
   type ProjectPageType,
 } from '@sddp/activities/projects/types';
+import { editionSlot } from '@sddp/activities/edition';
+import { createLazyComponent } from '@sddp/shell/utils';
 import type { TreeNode } from '@sddp/shell/types';
 import { activityComponents } from './activity-loaders';
 
@@ -534,7 +536,10 @@ const settingsResolver: MenuResolver = (menu, context) => {
   const systemMatch = menu.id.match(/^settings-system-(.+)$/);
   if (systemMatch && systemMatch[1]) {
     const pageType = systemMatch[1];
-    const component = SYSTEM_SETTINGS_COMPONENTS[pageType];
+    const editionPage = editionSlot('systemSettingsPages')?.find(({ id }) => id === pageType);
+    const component = editionPage
+      ? createLazyComponent(`settings-system-${editionPage.id}`, editionPage.load)
+      : SYSTEM_SETTINGS_COMPONENTS[pageType];
     if (!component) return null;
 
     // Dashboard and Health pages use SystemDashboardPage with section prop

@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Sddp.Abstractions.DTOs;
+using Sddp.Abstractions.Enums;
 using Sddp.Abstractions.ValueObjects;
 using Sddp.Api.Authorization;
 using Sddp.Api.Constants;
@@ -17,6 +18,7 @@ namespace Sddp.Api.Controllers;
 /// </summary>
 [Route("api/dashboard")]
 [Authorize]
+[ProjectWrite(ProjectWriteKind.NoContentChange, "Marks the caller's own notifications read, a personal record.")]
 public class DashboardController : BaseApiController
 {
     private readonly ISender _sender;

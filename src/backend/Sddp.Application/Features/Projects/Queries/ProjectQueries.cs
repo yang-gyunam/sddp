@@ -1,5 +1,7 @@
 using MediatR;
+using Sddp.Abstractions.Constants;
 using Sddp.Abstractions.DTOs;
+using Sddp.Abstractions.Enums;
 using Sddp.Abstractions.Interfaces;
 using Sddp.Abstractions.ValueObjects;
 using Sddp.Application.Requests;
@@ -250,4 +252,50 @@ public sealed class GetProjectByIdQueryHandler : IRequestHandler<GetProjectByIdQ
                 IsOnline: onlineUserIds.Contains(pm.UserId.ToString()));
         }).ToList();
     }
+}
+
+/// <summary>
+/// Projects that count toward the tenant project limit (not archived, not discarded), and the limit.
+/// </summary>
+public sealed record GetProjectQuotaQuery(GlobalUniqueId TenantId) : IQuery<ProjectQuotaDto>;
+
+public sealed class GetProjectQuotaQueryHandler : IRequestHandler<GetProjectQuotaQuery, ProjectQuotaDto>
+{
+    private readonly IUnitOfWork _unitOfWork;
+
+    public GetProjectQuotaQueryHandler(IUnitOfWork unitOfWork)
+    {
+        _unitOfWork = unitOfWork;
+    }
+
+    public async Task<ProjectQuotaDto> Handle(GetProjectQuotaQuery request, CancellationToken cancellationToken)
+    {
+        // Same predicate as the check in CreateProjectCommandHandler.
+        var used = await (_unitOfWork.Repository<Project>().CountAsync(
+            p => p.TenantId == request.TenantId && p.Status != ProjectStatus.Archived,
+            cancellationToken)).ConfigureAwait(false);
+        return new ProjectQuotaDto(used, BusinessLimits.MaxProjectsPerTenant);
+    }
+}
+
+/// <summary>
+/// Sidebar badges for a page of projects, computed with a fixed number of grouped queries.
+/// </summary>
+public sealed record GetProjectBadgesQuery(
+    GlobalUniqueId TenantId,
+    IReadOnlyCollection<GlobalUniqueId> ProjectIds) : IQuery<IReadOnlyDictionary<GlobalUniqueId, ProjectBadgesDto>>;
+
+public sealed class GetProjectBadgesQueryHandler
+    : IRequestHandler<GetProjectBadgesQuery, IReadOnlyDictionary<GlobalUniqueId, ProjectBadgesDto>>
+{
+    private readonly IProjectBadgeCounts _counts;
+
+    public GetProjectBadgesQueryHandler(IProjectBadgeCounts counts)
+    {
+        _counts = counts;
+    }
+
+    public Task<IReadOnlyDictionary<GlobalUniqueId, ProjectBadgesDto>> Handle(
+        GetProjectBadgesQuery request, CancellationToken cancellationToken)
+        => _counts.GetAsync(request.TenantId, request.ProjectIds, cancellationToken);
 }

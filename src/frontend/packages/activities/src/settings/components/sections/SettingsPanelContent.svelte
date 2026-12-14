@@ -6,6 +6,7 @@
    */
   import { Icon, Button } from '@sddp/ui';
   import { config as appConfig } from '@sddp/shell';
+  import { editionSlot } from '../../../edition/registry';
 
   interface SettingsTabConfig {
     title: string;
@@ -182,6 +183,17 @@
         menuId: 'settings-system-health',
       },
     },
+    ...(editionSlot('systemSettingsPages') ?? []).map(({ id, title, icon }) => ({
+      id,
+      label: title,
+      icon,
+      tabConfig: {
+        title,
+        icon,
+        path: `/settings/system/${id}`,
+        menuId: `settings-system-${id}`,
+      },
+    })),
   ];
 
   const nodes = $derived(

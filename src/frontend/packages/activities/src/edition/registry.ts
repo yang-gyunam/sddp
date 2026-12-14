@@ -128,6 +128,15 @@ export type LazyEditionComponent<Props extends object> = () => Promise<{
   default: Component<Props & Record<string, unknown>>;
 }>;
 
+/** A page the edition adds under Settings > System. It opens in its own tab, like its neighbours. */
+export interface SystemSettingsPage {
+  /** Last part of `/settings/system/{id}` and of the menu id. */
+  id: string;
+  title: string;
+  icon: string;
+  load: LazyEditionComponent<{ tabId?: string }>;
+}
+
 export interface EditionSlots {
   /** Creates the AI chat of the entity `target` describes. */
   createDetailChat: (target: () => DetailChatTarget | undefined) => DetailChatHandle;
@@ -156,6 +165,8 @@ export interface EditionSlots {
   AiMembersPanel: LazyEditionComponent<AiMembersPanelProps>;
   /** The Generation tab note naming the edition's generation tool. */
   GenerationToolNotice: LazyEditionComponent<Record<string, never>>;
+  /** Listed after the shared pages of Settings > System. */
+  systemSettingsPages: readonly SystemSettingsPage[];
   /** Opens a saved AI chat link (`canonicalPath`) in a tab; false when the path is not one. */
   openSavedChatTab: EditionTabRoute;
 }

@@ -2,6 +2,53 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v0.12.0] - 2026-12-15
+
+### Security and dependencies
+
+- Updated `Microsoft.Bcl.Cryptography` to 10.0.16 for CVE-2026-128145. This also resolves the `NU1903` error when restoring the API.
+- Aligned Entity Framework Core, the updated `Microsoft.Extensions.*` packages and `System.Security.Cryptography.Xml` with .NET 10.0.16.
+- Extended the content security policy and other browser security headers to scripts, styles, fonts and icons.
+
+### Project management
+
+- Tenants can have up to 10 unarchived projects. Existing projects remain available above the limit. Creating another returns `PROJECT_LIMIT_EXCEEDED`.
+- **Settings → System → Projects** shows remaining capacity. The sidebar loads badges and permissions in groups of 50 projects.
+- Administrators can discard a Planning project. Its tabs close and its code stays reserved.
+- Owners can initialize a project without another member. Each tenant can have up to 5 Active projects.
+- Content changes require an Active project. Settings remain editable in Planning and Active, and membership can change until archival.
+
+### Project activity and search
+
+- The Dashboard shows the last 12 months or a selected year in the browser’s time zone.
+- Selecting a heat map day opens a separate search tab with the items you can read, including completed tasks and Knowledge revisions.
+- Creating and completing a task on the same day counts once. Creating and editing a Knowledge page that day counts each visible save.
+- The summary shows total activity, the busiest day and streaks. Wider panels also support a rotating 3D view.
+- Project Search labels and errors, Knowledge history dates and backup dates now appear in English.
+
+### API changes
+
+- Use `GET /api/projects/quota` for capacity and `GET /api/projects?include=summary` for badges and permissions.
+- Use `DELETE /api/projects/{id}` to discard a Planning project. Content writes outside Active return `409 PROJECT_NOT_ACTIVE`.
+- `GET /api/projects/{projectId}/activity-calendar` accepts `from`, `to` and `timeZone` for up to 366 days.
+- Project Search accepts `activityDate` with `timeZone` and optional `q`. Omitting both text and date returns HTTP 400 with `VALIDATION_ERROR`.
+
+### Fixed
+
+- After loading the example data, Docker setup now suggests signing in as `minjun.park`, an account included in the Free test seed.
+- The app rejoins an open conversation after a prolonged outage and reloads missed messages. Polling continues if rejoining fails.
+- Late notification responses no longer erase newer alerts or undo read status.
+- Keyboard navigation skips statistics without actions. Browser resize notices no longer replace the page with an error screen.
+- Browsers revalidate the entry page on each visit. Only hashed assets and versioned fonts receive a one-year cache lifetime.
+
+### Installation and upgrades
+
+- Use the [Free installation guide](docs/public-guide.md#install-sddp-free) for a new database.
+- Before upgrading from 0.11.x, stop writes and [back up the database, configuration and application data](docs/public-guide.md#preserve-files-when-upgrading).
+- [Apply V037](scripts/db/README.md#project-status-writes-0120) as the migration owner. Planning projects with content become Active. If the tenant reaches or exceeds 5 Active projects, reduce the count below 5 before initializing or reopening another.
+- [Rebuild and restart the API and web app together](docs/public-guide.md#upgrade-free-011x-to-0120), then reload each browser once.
+- For a custom nginx configuration, adopt the updated entry page, asset caching and header rules from [nginx.conf](src/frontend/packages/web/nginx.conf). Header inheritance requires nginx 1.29.3 or later.
+
 ## [v0.11.3] - 2026-12-10
 
 ### README feature demos
@@ -10,7 +57,9 @@ All notable changes to this project will be documented in this file.
 - Browse all six GIFs together at the end of the page.
 - View the demos directly in the README on mobile browsers.
 
-## [v0.11.2] - Pending publication
+## [v0.11.2] - 2026-12-10
+
+Published as a source tag only. This version has no GitHub Release; v0.11.3 includes these changes.
 
 ### Effort
 

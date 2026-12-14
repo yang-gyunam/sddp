@@ -158,7 +158,7 @@
                 </td>
                 <td
                   ><time datetime={job.requestedAt}
-                    >{new Date(job.requestedAt).toLocaleString()}</time
+                    >{new Date(job.requestedAt).toLocaleString('en-US')}</time
                   ></td
                 >
                 <td>

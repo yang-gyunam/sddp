@@ -31,7 +31,7 @@ import {
   getDashboardHubService,
   addNotification as addNotificationToStore,
   getMyNotifications,
-  setNotifications,
+  loadNotifications,
 } from '@sddp/activities/runtime';
 import { destroyPollingFallback } from '@sddp/shell';
 
@@ -59,6 +59,7 @@ export interface RealtimeBridgeParams {
 export function useRealtimeBridge(params: RealtimeBridgeParams) {
   let dashboardHubDisconnected = false;
   let conversationHubDisconnected = false;
+  let session = 0;
   let dashboardHubCleanup: (() => void) | null = null;
   let conversationHubCleanup: (() => void) | null = null;
 
@@ -251,14 +252,17 @@ export function useRealtimeBridge(params: RealtimeBridgeParams) {
 
     const tenantId = getAuthState().user?.tenantId;
     if (!tenantId) return;
+    const active = session;
 
     startPollingFallback({
       pollingIntervalMs: 30_000,
       reconnectRetryIntervalMs: 300_000,
       onPoll: async () => {
         try {
-          const data = await getMyNotifications(tenantId, 1, 50);
-          setNotifications(data.notifications, data.unreadCount);
+          await loadNotifications(
+            () => getMyNotifications(tenantId, 1, 50),
+            () => active === session
+          );
         } catch {
           // Polling is best-effort
         }
@@ -266,30 +270,31 @@ export function useRealtimeBridge(params: RealtimeBridgeParams) {
       onReconnectAttempt: async () => {
         const dashboardHub = getDashboardHubService();
         const conversationHub = getConversationHubService();
-        let anySuccess = false;
+        if (active !== session) return false;
 
         if (dashboardHubDisconnected) {
           try {
             await dashboardHub.connect();
+            if (active !== session) return false;
             await dashboardHub.subscribeDashboard('my');
+            if (active !== session) return false;
             dashboardHubDisconnected = false;
-            anySuccess = true;
           } catch {
             /* keep polling */
           }
         }
 
-        if (conversationHubDisconnected) {
+        if (active === session && conversationHubDisconnected) {
           try {
             await conversationHub.connect();
-            conversationHubDisconnected = false;
-            anySuccess = true;
+            if (active !== session) return false;
+            conversationHubDisconnected = !conversationHub.isConnected();
           } catch {
             /* keep polling */
           }
         }
 
-        return anySuccess;
+        return active === session && !dashboardHubDisconnected && !conversationHubDisconnected;
       },
     });
   }
@@ -297,6 +302,7 @@ export function useRealtimeBridge(params: RealtimeBridgeParams) {
   // --- Hub connections ---
 
   function connectDashboardHub() {
+    const active = session;
     const hubService = getDashboardHubService();
     hubService.setCallbacks({
       onActivityUpdated: (payload) => {
@@ -383,25 +389,21 @@ export function useRealtimeBridge(params: RealtimeBridgeParams) {
         }
       },
       onFinalDisconnect: () => {
+        if (active !== session) return;
         dashboardHubDisconnected = true;
         maybeStartPollingFallback();
-      },
-      onConnectionStateChange: (connected) => {
-        if (connected) {
-          dashboardHubDisconnected = false;
-          if (!conversationHubDisconnected) {
-            stopPollingFallback();
-          }
-        }
       },
     });
     hubService
       .connect()
       .then(() => {
-        hubService.subscribeDashboard('my');
+        if (active === session) return hubService.subscribeDashboard('my');
       })
       .catch((err) => {
-        console.error('Failed to connect to DashboardHub:', err);
+        if (active !== session) return;
+        console.warn('DashboardHub connection or subscription failed:', err);
+        dashboardHubDisconnected = true;
+        maybeStartPollingFallback();
       });
     dashboardHubCleanup = () => {
       hubService
@@ -411,6 +413,7 @@ export function useRealtimeBridge(params: RealtimeBridgeParams) {
   }
 
   function registerConversationCallbacks(hubService: ReturnType<typeof getConversationHubService>) {
+    const active = session;
     const unsubscribe = hubService.setCallbacks({
       onDMConcluded: (event) => {
         handleDirectMessageConcludedById(event.conversationId);
@@ -544,11 +547,12 @@ export function useRealtimeBridge(params: RealtimeBridgeParams) {
         }
       },
       onFinalDisconnect: () => {
+        if (active !== session) return;
         conversationHubDisconnected = true;
         maybeStartPollingFallback();
       },
       onConnectionStateChange: (connected) => {
-        if (connected) {
+        if (active === session && connected && conversationHubDisconnected) {
           conversationHubDisconnected = false;
           if (!dashboardHubDisconnected) {
             stopPollingFallback();
@@ -567,15 +571,20 @@ export function useRealtimeBridge(params: RealtimeBridgeParams) {
   // --- Public API ---
 
   function connect() {
-    connectDashboardHub();
+    const active = session;
+    if (!dashboardHubCleanup) connectDashboardHub();
     const hub = getConversationHubService();
     if (!conversationHubCleanup) registerConversationCallbacks(hub);
     hub.connect().catch((err) => {
+      if (active !== session) return;
       console.warn('ConversationHub connection failed:', err);
+      conversationHubDisconnected = true;
+      maybeStartPollingFallback();
     });
   }
 
   function disconnect() {
+    session++;
     dashboardHubCleanup?.();
     dashboardHubCleanup = null;
     conversationHubCleanup?.();

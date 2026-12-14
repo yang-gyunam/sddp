@@ -29,7 +29,7 @@
     setActiveCategory,
     setActiveProjectCategory,
   } from '../stores/settingsNavigation.store';
-  import { getProjects } from '../../projects';
+  import { getProjectsWithBadges } from '../../projects';
   import { canAccessSettingsProject, getVisibleSettingsProjects } from '../utils';
 
   interface Props {
@@ -78,8 +78,7 @@
     const key = prevLoadKey;
     const tenant = tenantId;
     try {
-      const projects = await getProjects(tenant);
-      const visible = await getVisibleSettingsProjects(projects, tenant);
+      const visible = getVisibleSettingsProjects(await getProjectsWithBadges(tenant), tenant);
       if (key === prevLoadKey) ownedProjects = visible;
     } catch {
       if (key === prevLoadKey) {

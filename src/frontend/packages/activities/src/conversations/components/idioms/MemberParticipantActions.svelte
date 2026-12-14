@@ -42,7 +42,7 @@
         onclick={candidate}
         class="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left text-[var(--color-text-primary)] hover:bg-[var(--color-bg-tertiary)]"
       >
-        <Icon name="message-square" size="xs" />답변 지침
+        <Icon name="message-square" size="xs" />Reply instructions
       </Button>
     {/if}
     {#if prepare}

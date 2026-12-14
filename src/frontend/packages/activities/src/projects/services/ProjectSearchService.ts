@@ -1,5 +1,6 @@
 import { fetchWithAuth } from '../../shared/api';
-import type { ProjectPageType } from '../types';
+import { browserTimeZone } from '../../shared/utils/activity-calendar';
+import type { ProjectActivityCalendar, ProjectPageType } from '../types';
 
 export type SearchMenu = Exclude<ProjectPageType, 'search'> | 'ai-chat';
 export interface ProjectSearchHit {
@@ -33,6 +34,8 @@ export interface ProjectSearchOptions {
   field: 'all' | 'title' | 'body' | 'path';
   menu: SearchMenu | 'all';
   sort: 'relevance' | 'date';
+  /** YYYY-MM-DD: only the items that count on that day. The text is then optional. */
+  activityDate?: string;
 }
 export function searchProject(
   projectId: string,
@@ -42,10 +45,32 @@ export function searchProject(
   signal: AbortSignal,
   cursor?: string | null
 ) {
-  const params = new URLSearchParams({ ...options, offset: String(offset) });
+  const { activityDate, ...conditions } = options;
+  const params = new URLSearchParams({ ...conditions, offset: String(offset) });
+  if (activityDate) {
+    // The day is divided where the reader is; the same browser reads its zone again.
+    params.set('activityDate', activityDate);
+    params.set('timeZone', browserTimeZone());
+    if (!conditions.q.trim()) params.delete('q');
+  }
   if (cursor) params.set('cursor', cursor);
   return fetchWithAuth<ProjectSearchPage>(
     `/projects/${encodeURIComponent(projectId)}/search?${params}`,
+    { projectId, tenantId, signal }
+  );
+}
+
+/** How many readable items count on each day from `from` to `to` (at most 366 days). */
+export function readProjectActivityCalendar(
+  projectId: string,
+  tenantId: string,
+  range: { from: string; to: string },
+  timeZone: string,
+  signal?: AbortSignal
+) {
+  const params = new URLSearchParams({ from: range.from, to: range.to, timeZone });
+  return fetchWithAuth<ProjectActivityCalendar>(
+    `/projects/${encodeURIComponent(projectId)}/activity-calendar?${params}`,
     { projectId, tenantId, signal }
   );
 }

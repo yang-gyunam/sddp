@@ -3,3 +3,4 @@ export { default as StatusMonitor } from './components/sections/StatusMonitor.sv
 export { default as StatusOverview } from './components/idioms/StatusOverview.svelte';
 export { default as StatusTimeline } from './components/idioms/StatusTimeline.svelte';
 export type { StatusObservation, StatusReading, StatusReport } from './types/status-monitor.types';
+export { presentation } from './utils/status-monitor';

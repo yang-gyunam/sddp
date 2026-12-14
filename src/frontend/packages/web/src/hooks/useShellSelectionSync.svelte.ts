@@ -59,7 +59,8 @@ export function useShellSelectionSync() {
       if (projectId) {
         setSelectedProject(projectId);
       }
-      selectedProjectNodePath = path.replace('/project', '');
+      // A tab whose identity includes a query (a search for one day) selects its menu node.
+      selectedProjectNodePath = path.replace('/project', '').split('?')[0]!;
       setSelectedConversation(null);
       selectedMenuId = null;
       selectedDashboardItemId = null;

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Sddp.Abstractions.Constants;
 using Sddp.Abstractions.DTOs;
+using Sddp.Abstractions.Enums;
 using Sddp.Abstractions.ValueObjects;
 using Sddp.Api.Authorization;
 using Sddp.Application.Features.Projects.Commands;
@@ -13,6 +14,7 @@ namespace Sddp.Api.Controllers;
 /// <summary>Project repository drafts, connection checks and explicit confirmation.</summary>
 [Route("api/projects/{id}/repository")]
 [Authorize]
+[ProjectWrite(ProjectWriteKind.Settings, "The repository connection is a project setting.")]
 public class ProjectRepositoryController(ISender sender) : BaseApiController
 {
     /// <summary>Lists the connections this project is allowed to use.</summary>

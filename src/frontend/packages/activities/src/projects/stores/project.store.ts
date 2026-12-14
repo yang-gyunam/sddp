@@ -59,6 +59,25 @@ export function setProjects(projects: ProjectWithBadges[]) {
   }));
 }
 
+/** Drops a discarded project from the sidebar until the next full load. */
+export function removeProjectFromSidebar(projectId: string) {
+  projectStore.update((state) => ({
+    ...state,
+    projects: state.projects.filter((project) => project.id !== projectId),
+    selectedProjectId: state.selectedProjectId === projectId ? null : state.selectedProjectId,
+  }));
+}
+
+/** Keeps the sidebar's copy of a project's status current after a lifecycle action. */
+export function setProjectStatusInSidebar(projectId: string, status: ProjectWithBadges['status']) {
+  projectStore.update((state) => ({
+    ...state,
+    projects: state.projects.map((project) =>
+      project.id === projectId ? { ...project, status } : project
+    ),
+  }));
+}
+
 export function setProjectsLoading(loading: boolean) {
   projectStore.update((state) => ({
     ...state,

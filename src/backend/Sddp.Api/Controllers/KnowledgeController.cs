@@ -36,6 +36,7 @@ public sealed class KnowledgeController : BaseApiController
         _authorizationService = authorizationService;
     }
 
+    [ProjectWrite(ProjectWriteKind.NoContentChange, "Converts text between formats and stores nothing.")]
     [HttpPost("yaml/decode")]
     [ResourceScope<Project>("projectId")]
     [RequirePermission(PermissionCodes.KnowledgeRead)]
@@ -51,6 +52,7 @@ public sealed class KnowledgeController : BaseApiController
             return new(content, version, []);
         });
 
+    [ProjectWrite(ProjectWriteKind.NoContentChange, "Converts text between formats and stores nothing.")]
     [HttpPost("yaml/encode")]
     [ResourceScope<Project>("projectId")]
     [RequirePermission(PermissionCodes.KnowledgeRead)]
@@ -62,6 +64,7 @@ public sealed class KnowledgeController : BaseApiController
         [FromBody] KnowledgeContent content) =>
         EncodeContent(projectId, tenantIdHeader, projectIdHeader, content, KnowledgeYaml.Write);
 
+    [ProjectWrite(ProjectWriteKind.NoContentChange, "Converts text between formats and stores nothing.")]
     [HttpPost("markdown/decode")]
     [ResourceScope<Project>("projectId")]
     [RequirePermission(PermissionCodes.KnowledgeRead)]
@@ -77,6 +80,7 @@ public sealed class KnowledgeController : BaseApiController
             return new(content, version, diagnostics);
         });
 
+    [ProjectWrite(ProjectWriteKind.NoContentChange, "Converts text between formats and stores nothing.")]
     [HttpPost("markdown/encode")]
     [ResourceScope<Project>("projectId")]
     [RequirePermission(PermissionCodes.KnowledgeRead)]

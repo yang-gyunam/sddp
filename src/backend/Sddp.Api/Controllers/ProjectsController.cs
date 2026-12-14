@@ -71,6 +71,7 @@ public class ProjectsController : BaseApiController
         [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
         [FromQuery] int pageNumber = 1,
         [FromQuery] int pageSize = 20,
+        [FromQuery] string? include = null,
         CancellationToken cancellationToken = default)
     {
         var tenantError = RequireTenantId(tenantIdHeader, out var tenantId);
@@ -100,13 +101,103 @@ public class ProjectsController : BaseApiController
             new GetProjectsByUserQuery(tenantId, userId, isAdmin),
             cancellationToken);
         var pagedResult = CreatePagedResult(projectDtos, pageNumber, pageSize);
+        if (string.Equals(include, "summary", StringComparison.OrdinalIgnoreCase))
+            pagedResult = await SummarizeAsync(pagedResult, tenantId, userId, cancellationToken);
         return Ok(ApiResponse<PagedResult<ProjectDto>>.Ok(pagedResult));
+    }
+
+    /// <summary>
+    /// Adds sidebar badges and the caller's permissions to one page of projects with a fixed number
+    /// of queries. The permissions match GET /{id}/capabilities for each project.
+    /// </summary>
+    private async Task<PagedResult<ProjectDto>> SummarizeAsync(
+        PagedResult<ProjectDto> page,
+        GlobalUniqueId tenantId,
+        GlobalUniqueId userId,
+        CancellationToken cancellationToken)
+    {
+        var ids = page.Items.Select(project => GlobalUniqueId.Parse(project.Id)).ToList();
+        var badges = await _sender.Send(new GetProjectBadgesQuery(tenantId, ids), cancellationToken);
+        var authorities = await _authorizationService.GetProjectAuthoritiesAsync(userId, tenantId, ids, cancellationToken);
+        // Only an AI agent is read-only; without that role in the catalog there is nothing to check.
+        var aiRoleExists = _roles.Contains(RoleType.AIAgent);
+        var items = page.Items.Select((project, index) =>
+        {
+            var id = ids[index];
+            var authority = authorities.TryGetValue(id, out var found) ? found : new ProjectAuthority([], []);
+            var canWrite = !aiRoleExists || !authority.RoleTypes.Contains(RoleType.AIAgent);
+            return project with
+            {
+                Summary = new ProjectSummaryDto(
+                    badges.TryGetValue(id, out var counts) ? counts : ProjectBadgesDto.Empty,
+                    authority.Permissions,
+                    canWrite)
+            };
+        }).ToList();
+        return PagedResult<ProjectDto>.Create(items, page.TotalCount, page.PageNumber, page.PageSize);
+    }
+
+    /// <summary>
+    /// Projects of the tenant that count toward the project limit.
+    /// GET /api/projects/quota
+    /// </summary>
+    [HttpGet("quota")]
+    [ResourceScopeExempt("Tenant-wide count: no project is addressed.")]
+    [RequirePermission(PermissionCodes.ProjectCreate)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [ProducesResponseType(typeof(ApiResponse<ProjectQuotaDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetProjectQuota(
+        [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
+        CancellationToken cancellationToken)
+    {
+        var tenantError = RequireTenantId(tenantIdHeader, out var tenantId);
+        if (tenantError is not null) return tenantError;
+        var quota = await _sender.Send(new GetProjectQuotaQuery(tenantId), cancellationToken);
+        return Ok(ApiResponse<ProjectQuotaDto>.Ok(quota));
+    }
+
+    /// <summary>
+    /// Discards a Planning project (soft delete). The project leaves lists and the tenant limit.
+    /// DELETE /api/projects/{id}
+    /// </summary>
+    [ProjectWrite(ProjectWriteKind.Lifecycle, "Discard checks its own rule (Planning only).")]
+    [HttpDelete("{id}")]
+    [ResourceScope<Project>("id")]
+    [RequirePermission(PermissionCodes.ProjectDelete)]
+    [Authorize(Policy = "NoAIWrite")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DiscardProject(
+        string id,
+        [FromHeader(Name = "X-Tenant-Id")] string? tenantIdHeader,
+        CancellationToken cancellationToken)
+    {
+        var tenantError = RequireTenantId(tenantIdHeader, out var tenantId);
+        if (tenantError is not null) return tenantError;
+
+        if (!GlobalUniqueId.TryParse(id, out var projectId))
+            return BadRequest(ApiResponse<object>.Fail(ApiErrorCodes.Validation.InvalidId, "Invalid project ID format"));
+
+        var userError = RequireUserId(out var requestUserId, unauthorizedIfMissing: true,
+            errorCode: "UNAUTHORIZED", errorMessage: "User identity not found");
+        if (userError is not null) return userError;
+
+        var discarded = await _sender.Send(
+            new DiscardProjectCommand(tenantId, projectId, requestUserId),
+            cancellationToken);
+        if (!discarded)
+            return NotFound(ApiResponse<object>.Fail(ApiErrorCodes.Crud.NotFound, "Project not found"));
+
+        return Ok(ApiResponse.Ok());
     }
 
     /// <summary>
     /// Creates a project
     /// POST /api/projects
     /// </summary>
+    [ProjectWrite(ProjectWriteKind.Lifecycle, "Creates a new project; it writes nothing into the project in scope.")]
     [HttpPost]
     [ResourceScopeExempt("Creation endpoint: the project does not exist yet, so there is nothing to resolve.")]
     [RequirePermission(PermissionCodes.ProjectCreate)]
@@ -257,6 +348,7 @@ public class ProjectsController : BaseApiController
     /// Updates a project
     /// PUT /api/projects/{id}
     /// </summary>
+    [ProjectWrite(ProjectWriteKind.Settings, "Name, description and owner are project settings.")]
     [HttpPut("{id}")]
     [ResourceScope<Project>("id")]
     [RequirePermission(PermissionCodes.ProjectUpdate)]
@@ -333,6 +425,7 @@ public class ProjectsController : BaseApiController
     /// Adds a project member
     /// POST /api/projects/{id}/members
     /// </summary>
+    [ProjectWrite(ProjectWriteKind.Membership, "Adds a project member.")]
     [HttpPost("{id}/members")]
     [ResourceScope<Project>("id")]
     [RequirePermission(PermissionCodes.RoleAssign)]
@@ -381,6 +474,7 @@ public class ProjectsController : BaseApiController
     /// Deactivates a project member (soft block)
     /// PUT /api/projects/{id}/members/{userId}/deactivate
     /// </summary>
+    [ProjectWrite(ProjectWriteKind.Membership, "Deactivates a project member.")]
     [HttpPut("{id}/members/{userId}/deactivate")]
     [ResourceScope<Project>("id")]
     [RequirePermission(PermissionCodes.RoleAssign)]
@@ -429,6 +523,7 @@ public class ProjectsController : BaseApiController
     /// Removes a project member (hard delete)
     /// PUT /api/projects/{id}/members/{userId}/remove
     /// </summary>
+    [ProjectWrite(ProjectWriteKind.Membership, "Removes a project member.")]
     [HttpPut("{id}/members/{userId}/remove")]
     [ResourceScope<Project>("id")]
     [RequirePermission(PermissionCodes.RoleAssign)]
@@ -481,6 +576,7 @@ public class ProjectsController : BaseApiController
     /// Initializes a project (Planning -> Active)
     /// POST /api/projects/{id}/initialize
     /// </summary>
+    [ProjectWrite(ProjectWriteKind.Lifecycle, "Initialize checks its own rule (Planning only).")]
     [HttpPost("{id}/initialize")]
     [ResourceScope<Project>("id")]
     [RequirePermission(PermissionCodes.ProjectUpdate)]
@@ -515,6 +611,7 @@ public class ProjectsController : BaseApiController
     /// Concludes a project (Active -> Concluded)
     /// POST /api/projects/{id}/conclude
     /// </summary>
+    [ProjectWrite(ProjectWriteKind.Lifecycle, "Conclude checks its own rule (Active only).")]
     [HttpPost("{id}/conclude")]
     [ResourceScope<Project>("id")]
     [RequirePermission(PermissionCodes.ProjectUpdate)]
@@ -550,6 +647,7 @@ public class ProjectsController : BaseApiController
     /// Reopens a project (Concluded -> Active)
     /// POST /api/projects/{id}/reopen
     /// </summary>
+    [ProjectWrite(ProjectWriteKind.Lifecycle, "Reopen checks its own rule (Concluded only).")]
     [HttpPost("{id}/reopen")]
     [ResourceScope<Project>("id")]
     [RequirePermission(PermissionCodes.ProjectUpdate)]
@@ -585,6 +683,7 @@ public class ProjectsController : BaseApiController
     /// Archives a project (Concluded -> Archived)
     /// POST /api/projects/{id}/archive
     /// </summary>
+    [ProjectWrite(ProjectWriteKind.Lifecycle, "Archive checks its own rule (Concluded only).")]
     [HttpPost("{id}/archive")]
     [ResourceScope<Project>("id")]
     [RequirePermission(PermissionCodes.ProjectUpdate)]

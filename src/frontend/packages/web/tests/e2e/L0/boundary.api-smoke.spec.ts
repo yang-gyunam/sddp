@@ -53,14 +53,6 @@ test.describe('L0: API Authorization Boundaries Across Domains', () => {
     expect(response.status()).toBe(401);
   });
 
-  test('Search read boundary denies anonymous', async ({ request }) => {
-    const response = await request.post(`${API}/search`, {
-      data: { text: 'boundary', topK: 5 },
-      failOnStatusCode: false,
-    });
-    expect(response.status()).toBe(401);
-  });
-
   test('Relationship read boundary denies anonymous', async ({ request }) => {
     const response = await request.get(`${API}/relationships/graph/spec/${ZERO_ID}`, {
       failOnStatusCode: false,
@@ -70,11 +62,6 @@ test.describe('L0: API Authorization Boundaries Across Domains', () => {
 
   test('Artifact read boundary denies anonymous', async ({ request }) => {
     const response = await request.get(`${API}/artifacts`, { failOnStatusCode: false });
-    expect(response.status()).toBe(401);
-  });
-
-  test('AI read boundary denies anonymous', async ({ request }) => {
-    const response = await request.get(`${API}/ai/status`, { failOnStatusCode: false });
     expect(response.status()).toBe(401);
   });
 

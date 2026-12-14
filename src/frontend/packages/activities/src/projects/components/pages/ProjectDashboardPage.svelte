@@ -14,6 +14,7 @@
   import { loadRecentActivity, mapAuditLogDtoToActivityLogEntry } from '../../actions';
   import { subscribeConversation, getConversationStoreState } from '../../../conversations/stores';
   import OwnershipTreemap from '../sections/OwnershipTreemap.svelte';
+  import ProjectActivitySection from '../sections/ProjectActivitySection.svelte';
   import ProjectToolsExtension from '../sections/ProjectToolsExtension.svelte';
 
   interface Props {
@@ -26,14 +27,14 @@
     class?: string;
   }
 
-  // _tabId: accepted for tab system compatibility but unused — no persistent UI state to save
+  // tabId: the activity calendar remembers its period and view in the tab
   let {
     projectId,
     readonly: readOnly = false,
     referenceKind,
     referenceId,
     projectName = '',
-    tabId: _tabId = '',
+    tabId = '',
     class: className = '',
   }: Props = $props();
 
@@ -247,6 +248,12 @@
             onClick={() => navigateToProjectPage('effort')}
           />
         </CardGrid>
+
+        <!-- Activity calendar. A reference view shows one item of the dashboard, not the calendar.
+             Refresh reloads the project, which draws this content again: the calendar is read again. -->
+        {#if !readOnly}
+          <ProjectActivitySection {projectId} {tabId} />
+        {/if}
 
         <!-- Team Members -->
         {#if project.members && project.members.length > 0}

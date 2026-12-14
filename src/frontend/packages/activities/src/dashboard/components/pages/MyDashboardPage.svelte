@@ -41,7 +41,7 @@
     setWidgets,
     setWidgetsLoading,
     setWidgetsError,
-    setNotifications,
+    loadNotifications,
     setNotificationsLoading,
     markNotificationRead as storeMarkRead,
     markAllNotificationsRead as storeMarkAllRead,
@@ -172,6 +172,8 @@
       storeMarkRead(id);
       try {
         await dashboardService.markNotificationRead(id);
+        // A page requested before the server recorded the read still says unread; marking again sets it aside.
+        storeMarkRead(id);
       } catch (err) {
         console.error('Failed to mark notification as read:', err);
       }
@@ -184,6 +186,8 @@
       storeMarkAllRead();
       try {
         await dashboardService.markAllNotificationsRead();
+        // As for one notification: a page requested before the server recorded it still has unread ones.
+        storeMarkAllRead();
         output.info('Notifications', 'Marked all notifications as read');
       } catch (err) {
         console.error('Failed to mark all as read:', err);
@@ -323,8 +327,7 @@
 
         case 'notifications': {
           setNotificationsLoading(true);
-          const notifData = await dashboardService.getMyNotifications(1, 50);
-          setNotifications(notifData.notifications, notifData.unreadCount);
+          await loadNotifications(() => dashboardService.getMyNotifications(1, 50));
           break;
         }
       }

@@ -32,6 +32,8 @@ internal sealed class RedisLoginIpWindow(IConnectionMultiplexer redis, RedisCach
 
 public sealed class LoginIpLimitMiddleware(RequestDelegate next)
 {
+    private static readonly TimeSpan WindowTimeout = TimeSpan.FromSeconds(2);
+
     public async Task InvokeAsync(HttpContext context, LoginIpPolicy policy)
     {
         if (context.GetEndpoint()?.Metadata.GetMetadata<LoginIpLimitAttribute>() is null)
@@ -44,11 +46,14 @@ public sealed class LoginIpLimitMiddleware(RequestDelegate next)
         try
         {
             var window = context.RequestServices.GetRequiredService<ILoginIpWindow>();
-            retry = await window.AcquireAsync(AuthenticationSecurity.ResolveClientPartition(context, policy.TrustForwardedFor), policy);
+            // Redis can queue writes during failover. Bound this request's wait, never replay the increment.
+            retry = await window.AcquireAsync(AuthenticationSecurity.ResolveClientPartition(context, policy.TrustForwardedFor), policy)
+                .WaitAsync(WindowTimeout, context.RequestAborted);
         }
         catch (Exception ex) when (ex is RedisException or TimeoutException)
         {
             context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            context.Response.Headers.RetryAfter = "2";
             await context.Response.WriteAsJsonAsync(ApiResponse<object>.Fail("LOGIN_LIMIT_UNAVAILABLE", "Sign-in temporarily unavailable."));
             return;
         }

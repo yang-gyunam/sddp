@@ -7,6 +7,18 @@ This product includes software developed by third parties.
 Third-Party Software Notices
 =========================================================================
 
+0.12.0 distribution notes
+
+The API now references Microsoft.Bcl.Cryptography 10.0.16 directly.
+Microsoft.EntityFrameworkCore, Microsoft.EntityFrameworkCore.Relational,
+the updated Microsoft.Extensions packages and System.Security.Cryptography.Xml
+use version 10.0.16. These Microsoft packages are distributed under the MIT
+license. Copyright © Microsoft Corporation. All rights reserved.
+The MIT terms appear below. Package metadata and source references:
+https://www.nuget.org/packages/Microsoft.Bcl.Cryptography/10.0.16
+https://www.nuget.org/packages/Microsoft.EntityFrameworkCore/10.0.16
+https://www.nuget.org/packages/System.Security.Cryptography.Xml/10.0.16
+
 0.11.0 distribution notes
 
 The operations command-line tool bundles System.CommandLine
@@ -91,10 +103,6 @@ Scalar.AspNetCore
 StackExchange.Redis
   License: MIT
   Copyright: (c) Stack Exchange, Inc.
-
-Microsoft.AspNetCore.SignalR.StackExchangeRedis 10.0.16
-  License: MIT
-  Copyright: (c) Microsoft Corporation
 
 Microsoft.AspNetCore.*, Microsoft.EntityFrameworkCore.*, Microsoft.Extensions.*
   License: MIT
@@ -254,10 +262,6 @@ Gitea (gitea/gitea:28.4.0)
   Copyright: (c) 2016 The Gitea Authors
   Copyright: (c) 2015 The Gogs Authors
   Upstream license: https://raw.githubusercontent.com/go-gitea/gitea/v28.4.0/LICENSE
-
-Ollama
-  License: MIT
-  Copyright: (c) Ollama
 
 -- .NET Foundation MIT License --
 

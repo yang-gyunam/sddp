@@ -337,7 +337,8 @@
           </div>
 
           {#if impactParsed.data.recommendation}
-            <div class="text-sm text-[var(--color-text-primary)]">
+            <!-- The server separates its notice, a heading and the model's review with line breaks. -->
+            <div class="text-sm whitespace-pre-line text-[var(--color-text-primary)]">
               {impactParsed.data.recommendation}
             </div>
           {/if}

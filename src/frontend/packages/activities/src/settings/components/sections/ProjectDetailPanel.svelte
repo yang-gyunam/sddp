@@ -10,6 +10,8 @@
   import DetailHeader from '../../../shared/components/idioms/DetailHeader.svelte';
   import type { Project, ProjectDetail } from '../../../projects/types/project.types';
   import { createProjectService } from '../../../projects/services/ProjectService';
+  import { closeProjectTabs } from '../../../projects/utils/closeProjectTabs';
+  import { setProjectStatusInSidebar } from '../../../projects/stores/project.store';
   import type {
     CreateProjectParams,
     UpdateProjectParams,
@@ -25,9 +27,12 @@
     onEdit?: () => void;
     onCreated: (project: Project) => void;
     onSaved?: (project: ProjectDetail) => void;
+    /** Shown only when the caller can discard; the server checks project:delete again. */
+    onDiscarded?: (projectId: string) => void;
   }
 
-  let { tenantId, mode, project, onClose, onEdit, onCreated, onSaved }: Props = $props();
+  let { tenantId, mode, project, onClose, onEdit, onCreated, onSaved, onDiscarded }: Props =
+    $props();
 
   let projectService = $derived(createProjectService(tenantId));
 
@@ -170,12 +175,37 @@
           updated = await projectService.archiveProject(project.id);
           break;
       }
+      setProjectStatusInSidebar(updated.id, updated.status);
       toast.success(`Project "${updated.name}" ${label.toLowerCase()}d successfully`);
       onSaved?.(updated);
     } catch (err) {
       const message =
         err instanceof Error ? err.message : `Failed to ${label.toLowerCase()} project`;
       toast.error(message);
+    } finally {
+      loading = false;
+    }
+  }
+
+  async function handleDiscard() {
+    if (!project || !onDiscarded) return;
+    const target = project;
+    if (
+      !(await confirmAction(
+        `Discard "${target.name}"? The project leaves every list and stops counting toward the project limit. Its code stays reserved. This cannot be undone.`,
+        { title: 'Discard project', confirmLabel: 'Discard', variant: 'danger' }
+      ))
+    )
+      return;
+
+    loading = true;
+    try {
+      await projectService.discardProject(target.id);
+      closeProjectTabs(target.id);
+      toast.success(`Project "${target.name}" discarded`);
+      onDiscarded(target.id);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to discard project');
     } finally {
       loading = false;
     }
@@ -207,6 +237,15 @@
             disabled={loading}
             title="Initialize project"
           />
+          {#if onDiscarded}
+            <IconButton
+              icon="trash"
+              variant="danger"
+              onclick={handleDiscard}
+              disabled={loading}
+              title="Discard project"
+            />
+          {/if}
         {:else if project.status === 'active'}
           <IconButton
             icon="pause"

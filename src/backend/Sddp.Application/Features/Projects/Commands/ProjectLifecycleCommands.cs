@@ -41,7 +41,6 @@ public sealed class InitializeProjectCommandHandler : IRequestHandler<Initialize
     public async Task<ProjectDetailDto?> Handle(InitializeProjectCommand request, CancellationToken cancellationToken)
     {
         var projectRepo = _unitOfWork.Repository<Project>();
-        var memberRepo = _unitOfWork.Repository<ProjectMember>();
 
         // 1. Verify that the project exists and belongs to the tenant
         var projects = await (projectRepo.FindAsync(
@@ -62,18 +61,12 @@ public sealed class InitializeProjectCommandHandler : IRequestHandler<Initialize
             throw new SddpException("ACTIVE_PROJECT_LIMIT_EXCEEDED",
                 $"Tenant cannot have more than {BusinessLimits.MaxActiveProjectsPerTenant} active projects");
 
-        // 3. Ensure at least one member besides the owner
-        var members = await (memberRepo.FindAsync(
-            m => m.ProjectId == request.ProjectId && m.IsActive,
-            cancellationToken)).ConfigureAwait(false);
-        if (members.Count(m => m.UserId != project.OwnerId) < 1)
-            throw new SddpException("INITIALIZE_PROJECT_FAILED", "At least one member besides the owner is required");
-
-        // 4. Transition state
+        // 3. Transition state. Since 0.12.0 the owner alone may initialize: content can only be
+        //    written while Active, and requiring a second member would lock a single user out.
         project.Initialize();
         await (_unitOfWork.SaveChangesAsync(cancellationToken)).ConfigureAwait(false);
 
-        // 5. Audit log
+        // 4. Audit log
         request.AuditLog = new AuditLogRequest(
             ActorId: request.RequestUserId,
             Action: "initialize_project",
@@ -83,7 +76,7 @@ public sealed class InitializeProjectCommandHandler : IRequestHandler<Initialize
             TenantId: request.TenantId,
             ProjectId: request.ProjectId);
 
-        // 6. Return ProjectDetailDto
+        // 5. Return ProjectDetailDto
         return await (_sender.Send(
             new Queries.GetProjectByIdQuery(request.TenantId, request.ProjectId),
             cancellationToken)).ConfigureAwait(false);
@@ -287,5 +280,52 @@ public sealed class ArchiveProjectCommandHandler : IRequestHandler<ArchiveProjec
         return await (_sender.Send(
             new Queries.GetProjectByIdQuery(request.TenantId, request.ProjectId),
             cancellationToken)).ConfigureAwait(false);
+    }
+}
+
+/// <summary>
+/// Discards a Planning project (soft delete). Returns false when the project does not exist.
+/// </summary>
+public sealed record DiscardProjectCommand(
+    GlobalUniqueId TenantId,
+    GlobalUniqueId ProjectId,
+    GlobalUniqueId RequestUserId) : ICommand<bool>, IAuditableRequest<bool>
+{
+    public AuditLogRequest? AuditLog { get; set; }
+    public AuditLogRequest? GetAuditLogRequest(bool response) => AuditLog;
+}
+
+public sealed class DiscardProjectCommandHandler : IRequestHandler<DiscardProjectCommand, bool>
+{
+    private readonly IUnitOfWork _unitOfWork;
+
+    public DiscardProjectCommandHandler(IUnitOfWork unitOfWork)
+    {
+        _unitOfWork = unitOfWork;
+    }
+
+    public async Task<bool> Handle(DiscardProjectCommand request, CancellationToken cancellationToken)
+    {
+        var projects = await (_unitOfWork.Repository<Project>().FindAsync(
+            p => p.Id == request.ProjectId && p.TenantId == request.TenantId,
+            cancellationToken)).ConfigureAwait(false);
+        var project = projects.FirstOrDefault();
+        if (project is null) return false;
+
+        if (!project.Status.CanDiscard())
+            throw new SddpException("DISCARD_PROJECT_FAILED", $"Cannot discard project in {project.Status} status");
+
+        project.Discard();
+        await (_unitOfWork.SaveChangesAsync(cancellationToken)).ConfigureAwait(false);
+
+        request.AuditLog = new AuditLogRequest(
+            ActorId: request.RequestUserId,
+            Action: "discard_project",
+            ResourceType: "project",
+            ResourceId: request.ProjectId,
+            Payload: new { project.Code, project.Name },
+            TenantId: request.TenantId,
+            ProjectId: request.ProjectId);
+        return true;
     }
 }

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Sddp.Abstractions.Constants;
 using Sddp.Abstractions.DTOs;
+using Sddp.Abstractions.Enums;
 using Sddp.Abstractions.Exceptions;
 using Sddp.Api.Authorization;
 using Sddp.Api.Services;
@@ -24,6 +25,7 @@ public sealed class DocController : BaseApiController
     private const int MaxBytes = 2 * 1024 * 1024;
 
     /// <summary>Render Markdown fields to sanitized HTML (raw HTML escaped, unsafe URLs removed).</summary>
+    [ProjectWrite(ProjectWriteKind.NoContentChange, "Renders markdown from the submitted fields and stores nothing.")]
     [HttpPost("markdown")]
     [ResourceScope<Project>("projectId")]
     [RequirePermission(PermissionCodes.ProjectRead)]

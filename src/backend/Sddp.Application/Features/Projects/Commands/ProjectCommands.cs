@@ -25,10 +25,12 @@ public sealed record CreateProjectCommand(
 public sealed class CreateProjectCommandHandler : IRequestHandler<CreateProjectCommand, ProjectDto?>
 {
     private readonly IUnitOfWork _unitOfWork;
+    private readonly ITenantProjectLimitLock _limitLock;
 
-    public CreateProjectCommandHandler(IUnitOfWork unitOfWork)
+    public CreateProjectCommandHandler(IUnitOfWork unitOfWork, ITenantProjectLimitLock limitLock)
     {
         _unitOfWork = unitOfWork;
+        _limitLock = limitLock;
     }
 
     public async Task<ProjectDto?> Handle(CreateProjectCommand request, CancellationToken cancellationToken)
@@ -37,6 +39,17 @@ public sealed class CreateProjectCommandHandler : IRequestHandler<CreateProjectC
         var userRepo = _unitOfWork.Repository<User>();
 
         var dto = request.Dto;
+
+        // 0. Enforce the tenant project limit. The lock holds until commit, so two
+        //    concurrent creations at the limit cannot both see room for one more.
+        //    Archived and discarded (inactive) projects do not count.
+        await _limitLock.AcquireAsync(request.TenantId, cancellationToken).ConfigureAwait(false);
+        var projectCount = await (projectRepo.CountAsync(
+            p => p.TenantId == request.TenantId && p.Status != ProjectStatus.Archived,
+            cancellationToken)).ConfigureAwait(false);
+        if (projectCount >= BusinessLimits.MaxProjectsPerTenant)
+            throw new SddpException("PROJECT_LIMIT_EXCEEDED",
+                $"Tenant cannot have more than {BusinessLimits.MaxProjectsPerTenant} projects that are not archived");
 
         // 1. Check uniqueness of (tenantId, code)
         var existing = await (projectRepo.FindAsync(
@@ -317,8 +330,8 @@ public sealed class AddProjectMemberCommandHandler : IRequestHandler<AddProjectM
         var project = projects.FirstOrDefault()
             ?? throw new NotFoundException("Project", (Guid)request.ProjectId);
 
-        // 2. Verify that the project is editable (Planning/Active)
-        if (!project.Status.IsEditable())
+        // 2. Membership stays open until the project is archived (lifecycle table)
+        if (!project.Status.AllowsWrite(ProjectWriteKind.Membership))
             throw new SddpException("ADD_MEMBER_FAILED",
                 $"Cannot add members to a project in {project.Status} status");
 

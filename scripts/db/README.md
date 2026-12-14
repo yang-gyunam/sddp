@@ -210,3 +210,23 @@ own scheduler ID. A surviving scheduler can recover an interrupted execution. Ke
 synchronized and include the scheduler tables in the same backup as the application data.
 Before reopening a restored installation, reconcile pending jobs and retries against
 current permissions and completed work while all writers are stopped. R034 retains the queue.
+
+## Project status writes (0.12.0)
+
+Starting with 0.12.0, content can be added only to Active projects. Earlier versions also
+accepted content in Planning projects. Apply V037 as the migration owner when upgrading an
+existing installation, so that Planning projects already in use stay writable:
+
+```sh
+psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 --single-transaction \
+  -f scripts/db/migrations/V037__activate_planning_projects_with_content.sql
+```
+
+V037 moves a Planning project to Active when it has specifications, requirements,
+conversations, tasks, glossary terms, Knowledge pages or diagrams. It skips discarded projects
+and does not check the limit of 5 Active projects per tenant. A tenant can end up above the
+limit; initialize and reopen are then refused until it is below 5 again. Running V037 again
+changes nothing. Without V037, an administrator can initialize each of those projects instead.
+
+R037 is a no-op rollback marker: an older API also writes to Active projects, so the moved
+projects stay Active.

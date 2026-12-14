@@ -1,5 +1,6 @@
 <!-- Activity: Projects > Nav: Tasks (project-{id}-tasks) | Screen ID: PRJ-TASK-001 -->
 <script lang="ts">
+  import ProjectStatusNotice from '../idioms/ProjectStatusNotice.svelte';
   import { taskFormWriteFields } from '../../../task/utils/task-yaml-form';
   import { TASK_UPDATED_EVENT } from '../../../task/utils/task-import';
   import type { TaskItemDetailDto } from '../../../task/services/TaskService';
@@ -494,6 +495,7 @@
         />{/if}
     {/snippet}
   </PageHeader>
+  <ProjectStatusNotice {projectId} />
 
   <PageBody class="p-0">
     {#if loading}

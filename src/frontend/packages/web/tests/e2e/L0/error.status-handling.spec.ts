@@ -1,6 +1,17 @@
 import { test as baseTest, expect as baseExpect } from '@playwright/test';
 import { loginAsAdmin, loginAsUser, getAuthHeaders } from '../helpers/auth.helpers';
-import { E2E_API_BASE, TEST_USERS, ACME_TENANT_ID, ACME_PROJECT_ID } from '../helpers/constants';
+import {
+  E2E_API_BASE,
+  ACME_TENANT_ID,
+  ACME_PROJECT_ID,
+  ONBRICK_USERS,
+  ONBRICK_TENANT_ID,
+  ONBRICK_PROJECT_ID,
+} from '../helpers/constants';
+
+// A developer with project roles only. The OnBrick users are in both the internal and the Free
+// test seeds; the ACME users (john.kim and the rest) are only in the internal one.
+const NON_ADMIN = ONBRICK_USERS.hyunwoo;
 
 const API = E2E_API_BASE;
 
@@ -51,7 +62,7 @@ baseTest.describe('L0: Error Status Handling (400/401/403/404)', () => {
     await page.goto('/?returnUrl=/settings/system/users');
     await page.waitForLoadState('networkidle').catch(() => {});
 
-    await loginViaUi(page, TEST_USERS.john.username, TEST_USERS.john.password);
+    await loginViaUi(page, NON_ADMIN.username, NON_ADMIN.password);
     await page.waitForLoadState('networkidle').catch(() => {});
 
     await baseExpect(page.getByRole('heading', { name: 'Access Denied' })).toBeVisible({ timeout: 10000 });
@@ -72,10 +83,10 @@ baseTest.describe('L0: Error Status Handling (400/401/403/404)', () => {
   });
 
   baseTest('403 Forbidden for non-admin system users API access', async ({ request }) => {
-    const devToken = await loginAsUser(request, TEST_USERS.john.username, TEST_USERS.john.password);
+    const devToken = await loginAsUser(request, NON_ADMIN.username, NON_ADMIN.password);
 
     const response = await request.get(`${API}/users`, {
-      headers: getAuthHeaders(devToken, ACME_TENANT_ID, ACME_PROJECT_ID),
+      headers: getAuthHeaders(devToken, ONBRICK_TENANT_ID, ONBRICK_PROJECT_ID),
       failOnStatusCode: false,
     });
 

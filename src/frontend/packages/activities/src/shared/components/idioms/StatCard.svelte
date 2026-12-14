@@ -112,8 +112,9 @@
     {/if}
   </div>
 {:else}
+  <!-- A card without an action is not a control: only a card that can be pressed is a button. -->
   <SurfaceCard
-    as="button"
+    as={onClick ? 'button' : 'div'}
     padding={size === 'sm' ? 'md' : 'lg'}
     interactive={Boolean(onClick)}
     {selected}

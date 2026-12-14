@@ -559,7 +559,7 @@
     setProjectsLoading(true);
     try {
       const projects = await service.getProjectsWithBadges();
-      const settingsProjects = await getVisibleSettingsProjects(projects, user.tenantId);
+      const settingsProjects = getVisibleSettingsProjects(projects, user.tenantId);
       if (!isCurrent()) return;
       setProjects(projects);
       visibleSettingsProjects = settingsProjects;
@@ -912,6 +912,40 @@
       return true;
     }
 
+    // The activity calendar opens Project Search for one day. Each day is its own tab, so the
+    // plain search tab keeps its conditions.
+    const dayPath = RouterService.getCurrentTabPath(canonicalPath);
+    const daySearch = dayPath.match(
+      /^\/project\/([^/]+)\/search\?activityDate=(\d{4}-\d{2}-\d{2})$/
+    );
+    if (daySearch?.[1] && daySearch[2]) {
+      const pid = daySearch[1];
+      const project = projectState.projects.find((p) => p.id === pid);
+      if (!project) {
+        openAccessDeniedTab(
+          'Access Denied',
+          'lock',
+          dayPath,
+          `access-denied-${pid}`,
+          'You are not a member of this project. Contact a project administrator to request access.'
+        );
+        return true;
+      }
+      setSelectedProject(pid);
+      const config = PROJECT_PAGE_CONFIG.search;
+      openTabWithComponent(
+        `${config.label} ${daySearch[2]}`,
+        config.tabIcon ?? config.icon,
+        dayPath,
+        `project-${pid}-search`,
+        {
+          meta: project.name,
+          additionalProps: { projectName: project.name, activityDate: daySearch[2] },
+        }
+      );
+      return true;
+    }
+
     // Project paths: /project/{projectId}/{nodeType}
     const projectMatch = canonicalPath.match(/^\/project\/([^/]+)\/(.+)$/);
     if (projectMatch && projectMatch[1] && projectMatch[2]) {
@@ -1012,7 +1046,9 @@
           audit: { title: 'Audit Logs', icon: 'file-text' },
           health: { title: 'Health', icon: 'heart' },
         };
-        const cfg = systemConfig[systemType];
+        const cfg =
+          systemConfig[systemType] ??
+          editionSlot('systemSettingsPages')?.find(({ id }) => id === systemType);
         if (cfg) {
           if (!isAdmin) {
             openAccessDeniedTab(

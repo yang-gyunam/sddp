@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Sddp.Abstractions.Constants;
 using Sddp.Abstractions.DTOs;
+using Sddp.Abstractions.Enums;
 using Sddp.Abstractions.Exceptions;
 using Sddp.Abstractions.Models.Tasks;
 using Sddp.Api.Authorization;
@@ -20,6 +21,7 @@ namespace Sddp.Api.Controllers;
 [ProducesResponseType(StatusCodes.Status400BadRequest)]
 [ProducesResponseType(StatusCodes.Status401Unauthorized)]
 [ProducesResponseType(StatusCodes.Status403Forbidden)]
+[ProjectWrite(ProjectWriteKind.NoContentChange, "Converts text between formats and stores nothing.")]
 public sealed class TaskContentController : BaseApiController
 {
     private const string Exempt = "Stateless codec: reads no stored resource; the permission is evaluated for the X-Project-Id project.";

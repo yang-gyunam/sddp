@@ -8,7 +8,7 @@
    */
 
   import { untrack } from 'svelte';
-  import { ProjectDetailPanel } from '../sections';
+  import ProjectDetailPanel from '../sections/ProjectDetailPanel.svelte';
   import {
     toast,
     getAuthState,
@@ -22,8 +22,9 @@
     setTabState,
   } from '@sddp/shell';
   import { Icon, Input, IconButton, Button, Spinner } from '@sddp/ui';
-  import type { Project, ProjectDetail } from '../../../projects/types/project.types';
+  import type { Project, ProjectDetail, ProjectQuota } from '../../../projects/types/project.types';
   import { createProjectService } from '../../../projects/services/ProjectService';
+  import { removeProjectFromSidebar } from '../../../projects/stores/project.store';
 
   interface Props {
     tenantId?: string;
@@ -58,6 +59,28 @@
   let hasMore = $state(false);
   const PAGE_SIZE = 20;
   let latestProjectsRequestId = $state(0);
+
+  // Tenant project limit. Without a quota
+  // the button stays enabled: the server refuses a creation past the limit either way.
+  let quota = $state<ProjectQuota | null>(null);
+  let latestQuotaRequestId = 0;
+  const atLimit = $derived(quota !== null && quota.used >= quota.limit);
+  const quotaLabel = $derived(quota ? `${quota.used} / ${quota.limit} projects` : undefined);
+  const limitMessage = $derived(
+    quota
+      ? `This tenant has reached the limit of ${quota.limit} projects. Discard a planning project or archive a concluded one to add another.`
+      : ''
+  );
+
+  async function loadQuota() {
+    const requestId = ++latestQuotaRequestId;
+    try {
+      const next = await projectService.getProjectQuota();
+      if (requestId === latestQuotaRequestId) quota = next;
+    } catch {
+      if (requestId === latestQuotaRequestId) quota = null;
+    }
+  }
 
   // Panel state
   type PanelMode = 'view' | 'edit' | 'create';
@@ -141,6 +164,7 @@
     const nextPageNumber = reset ? 1 : pageNumber + 1;
 
     if (reset) {
+      void loadQuota();
       loading = true;
       error = null;
       hasMore = false;
@@ -190,6 +214,7 @@
   }
 
   function openCreate() {
+    if (atLimit) return;
     searchQuery = '';
     selectedProjectId = null;
     selectedProject = null;
@@ -211,6 +236,7 @@
   }
 
   function handleCreated(project: Project) {
+    void loadQuota();
     projects = [...projects, project];
     selectedProjectId = project.id;
     panelMode = 'view';
@@ -231,6 +257,15 @@
     );
     selectedProject = detail;
     panelMode = 'view';
+  }
+
+  function handleDiscarded(projectId: string) {
+    projects = projects.filter((p) => p.id !== projectId);
+    removeProjectFromSidebar(projectId);
+    selectedProjectId = null;
+    selectedProject = null;
+    panelMode = null;
+    void loadQuota();
   }
 
   function handleSearchInput(e: Event) {
@@ -260,10 +295,15 @@
       </div>
     </div>
   {:else}
-    <PageHeader title="Projects" {loading}>
+    <PageHeader title="Projects" meta={quotaLabel} {loading}>
       {#snippet actions()}
         <IconButton icon="refresh-cw" title="Refresh" onclick={() => loadProjects()} />
-        <IconButton icon="plus" title="New Project" onclick={openCreate} />
+        <IconButton
+          icon="plus"
+          title={atLimit ? limitMessage : 'New Project'}
+          onclick={openCreate}
+          disabled={atLimit}
+        />
       {/snippet}
     </PageHeader>
     <SidebarDetailLayout
@@ -401,6 +441,7 @@
             onEdit={openEdit}
             onCreated={handleCreated}
             onSaved={handleSaved}
+            onDiscarded={handleDiscarded}
           />
         {/if}
       {:else}
@@ -408,7 +449,11 @@
           <div class="flex flex-col items-center gap-2 text-[var(--color-text-tertiary)]">
             <Icon name="project" size="lg" />
             <p class="text-sm">Select a project to view details</p>
-            <p class="text-xs">or click + to create a new project</p>
+            {#if atLimit}
+              <p class="text-xs max-w-sm text-center" role="status">{limitMessage}</p>
+            {:else}
+              <p class="text-xs">or click + to create a new project</p>
+            {/if}
           </div>
         </div>
       {/if}

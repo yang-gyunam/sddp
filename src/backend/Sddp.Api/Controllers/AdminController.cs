@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Sddp.Abstractions.Constants;
 using Sddp.Abstractions.DTOs;
+using Sddp.Abstractions.Enums;
 using Sddp.Abstractions.ValueObjects;
 using Sddp.Api.Authorization;
 using Sddp.Api.Constants;
@@ -16,6 +17,7 @@ namespace Sddp.Api.Controllers;
 /// </summary>
 [Route("api/admin")]
 [Authorize(Policy = "RequireAdmin")]
+[ProjectWrite(ProjectWriteKind.NoContentChange, "Administrator maintenance tools act on projects whatever their status.")]
 public class AdminController : BaseApiController
 {
     private readonly ISender _sender;

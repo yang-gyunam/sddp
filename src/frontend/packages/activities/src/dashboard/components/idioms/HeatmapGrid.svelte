@@ -306,29 +306,26 @@
   /* Individual cell                                                      */
   /* ------------------------------------------------------------------ */
 
-  :global(.cell) {
+  /* The Button is a child component: its class is reached through :global, inside this grid only. */
+  .grid-column :global(.cell) {
     display: block;
     width: 14px;
     height: 14px;
     border: none;
     border-radius: 2px;
-    cursor: pointer;
+    /* A day opens nothing here, so the pointer keeps its shape. */
+    cursor: default;
     padding: 0;
-    transition:
-      opacity 0.15s ease,
-      outline 0.1s ease;
-    outline: 2px solid transparent;
+  }
+
+  /* The edge a day of the project activity heatmap shows under the pointer (ActivityHeatmap). */
+  .grid-column :global(.cell:hover) {
+    box-shadow: inset 0 0 0 1px var(--color-text-secondary);
+  }
+
+  .grid-column :global(.cell:focus-visible) {
+    outline: 2px solid var(--color-accent-primary);
     outline-offset: 1px;
-  }
-
-  :global(.cell:hover) {
-    opacity: 0.85;
-    outline-color: var(--color-text-secondary);
-  }
-
-  :global(.cell:focus-visible) {
-    outline-color: var(--color-accent-primary);
-    opacity: 1;
   }
 
   /* ------------------------------------------------------------------ */

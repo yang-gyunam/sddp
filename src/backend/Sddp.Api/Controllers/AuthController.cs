@@ -4,6 +4,7 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Sddp.Abstractions.DTOs;
+using Sddp.Abstractions.Enums;
 using Sddp.Abstractions.Exceptions;
 using Sddp.Abstractions.Interfaces;
 using Sddp.Api.Authorization;
@@ -17,6 +18,7 @@ namespace Sddp.Api.Controllers;
 /// controller
 /// </summary>
 [Route("api/auth")]
+[ProjectWrite(ProjectWriteKind.NoContentChange, "Sign-in and session state are not project content.")]
 public class AuthController : BaseApiController
 {
     private readonly ISender _sender;

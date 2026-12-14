@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Editor, Extensions } from '@tiptap/core';
   import { Badge, Button, Input, Select } from '@sddp/ui';
-  import { CollapsibleGroup } from '@sddp/shell';
+  import { CollapsibleGroup, formatDateWithOptions } from '@sddp/shell';
   import DetailField from '../../../shared/components/idioms/DetailField.svelte';
   import TiptapEditor from '../../../shared/components/controls/TiptapEditor.svelte';
   import type { KnowledgePage } from '../../types';
@@ -80,10 +80,10 @@
   }
 
   function formatDate(value: string): string {
-    return new Intl.DateTimeFormat(undefined, {
+    return formatDateWithOptions(value, {
       dateStyle: 'medium',
       timeStyle: 'short',
-    }).format(new Date(value));
+    });
   }
 </script>
 

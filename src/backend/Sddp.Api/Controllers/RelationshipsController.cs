@@ -256,6 +256,7 @@ public class RelationshipsController : BaseApiController
         return Ok(ApiResponse<DecisionImpactDto>.Ok(result));
     }
 
+    [ProjectWrite(ProjectWriteKind.NoContentChange, "Validates a proposed relationship and stores nothing.")]
     [HttpPost("validate")]
     [ResourceScopeExempt("Read-only calculation with no resource id in the route; validation reads only relationships of the requested tenant and project.")]
     [MutationAuthorizationExempt("Relationship validation is a read-only calculation.", allowsAutomatedCaller: true)]

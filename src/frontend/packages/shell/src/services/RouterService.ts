@@ -59,14 +59,36 @@ export class RouterService {
     return get(globalActiveTab)?.id === tabId;
   }
 
-  /** The tab identity for the current URL. Only Doc tabs include their query. */
+  /**
+   * The tab identity for the current URL. Doc tabs include their query, and a project search
+   * for one day of the activity calendar includes the day, so each day opens in its own tab
+   * and the plain search tab keeps its conditions.
+   */
   static getCurrentTabPath(pathname = window.location.pathname): string {
+    return this.tabPathOf(pathname, window.location.search);
+  }
+
+  /** The tab identity of an address: its pathname and the part of its query that names the tab. */
+  private static tabPathOf(pathname: string, search: string): string {
+    if (/^\/project\/[^/]+\/search$/.test(pathname)) {
+      const day = this.activityDay(search);
+      return day ? `${pathname}?activityDate=${day}` : pathname;
+    }
     if (!/^\/project\/[^/]+\/doc\//.test(pathname)) return pathname;
 
-    const params = new URLSearchParams(window.location.search);
+    const params = new URLSearchParams(search);
     params.sort();
     const query = params.toString();
     return query ? `${pathname}?${query}` : pathname;
+  }
+
+  /** A real calendar day (YYYY-MM-DD) in the activityDate parameter, or null. */
+  private static activityDay(search: string): string | null {
+    const day = new URLSearchParams(search).get('activityDate') ?? '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+    const time = Date.parse(`${day}T00:00:00Z`);
+    // Some engines roll February 30 over to March; the day must read back as it was written.
+    return Number.isFinite(time) && new Date(time).toISOString().startsWith(day) ? day : null;
   }
 
   private static rememberLocation(): void {
@@ -167,14 +189,17 @@ export class RouterService {
       }
     }
     const tab = get(globalActiveTab);
-    const path = tab?.path || window.location.pathname;
-    const query = new URLSearchParams(
+    const tabPath = tab?.path || window.location.pathname;
+    // A Doc tab and a search for one day carry a query in their path: it names the tab.
+    const mark = tabPath.indexOf('?');
+    const pathname = mark < 0 ? tabPath : tabPath.slice(0, mark);
+    const here =
       (!window.history.state?.tabId || window.history.state.tabId === tab?.id) &&
-        window.location.pathname === path
+      (!tab || this.getCurrentTabPath() === tabPath);
+    const query = new URLSearchParams(
+      here
         ? window.location.search
-        : tab
-          ? getTabRouteSearch(tab.id, path)
-          : ''
+        : (tab && getTabRouteSearch(tab.id, tabPath)) || (mark < 0 ? '' : tabPath.slice(mark))
     );
     if (id) query.set('id', id);
     else query.delete('id');
@@ -183,7 +208,10 @@ export class RouterService {
       else query.delete(key);
     }
     const search = query.toString();
-    this.writeUrl(path + (search ? `?${search}` : ''), false);
+    // The address must still name this tab. Every parameter of a Doc tab names it, so a Doc tab
+    // takes no selection.
+    if (tab && this.tabPathOf(pathname, search) !== tabPath) return;
+    this.writeUrl(pathname + (search ? `?${search}` : ''), false);
   }
 
   /** TabFactory may synchronize a pathname after tab activation. Keep its detail query. */

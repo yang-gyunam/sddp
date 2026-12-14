@@ -541,20 +541,6 @@ const EDITOR_TAB = '[role="tab"][data-tab-id]';
  */
 const CHANNEL_BUTTON = 'aside button[type="button"]:has(span.truncate)';
 
-/**
- * Ensures that project-scoped test channels exist via the API, creating them if needed.
- *
- * Main flow:
- * 1. Log in to obtain accessToken + tenantId
- * 2. GET /projects to obtain the project ID for the tenant
- * 3. GET /conversations (X-Project-Id) to check project-scoped channels
- * 4. POST /conversations (X-Project-Id) when more channels are needed
- *
- * Because global-setup.ts pre-creates an E2E project in the System Tenant,
- * the admin user always has at least one project available.
- *
- * @returns Number of available channels
- */
 function unwrapList(payload: unknown): unknown[] {
   const data = (payload as { data?: unknown })?.data ?? payload;
   if (Array.isArray(data)) return data;
@@ -565,6 +551,20 @@ function unwrapList(payload: unknown): unknown[] {
   );
 }
 
+/**
+ * Ensures that tenant-wide test channels exist via the API, creating them if needed.
+ *
+ * The Conversations activity lists tenant-wide channels only; project channels live under their
+ * project. The internal test seed has tenant-wide channels, but the Free seed has none, so a helper
+ * that created project channels passed internally and left the Free sidebar empty.
+ *
+ * Main flow:
+ * 1. Log in to obtain accessToken + tenantId
+ * 2. GET /conversations/global to count tenant-wide channels
+ * 3. POST /conversations without X-Project-Id (tenant-wide) when more channels are needed
+ *
+ * @returns Number of available channels
+ */
 async function ensureTestChannels(page: Page, count: number): Promise<number> {
   // Every failure below throws. A caller that cannot tell "the product has no channels" from
   // "this helper could not ask" has no basis for skipping, and skipping is what hid the envelope
@@ -585,51 +585,28 @@ async function ensureTestChannels(page: Page, count: number): Promise<number> {
     throw new Error('[ensureTestChannels] login returned no access token or tenant');
   }
 
-  const baseHeaders = {
+  // No X-Project-Id: a channel created without one is tenant-wide, which is what the
+  // Conversations sidebar shows, and it is not subject to the project status write rules.
+  const headers = {
     Authorization: `Bearer ${accessToken}`,
     'X-Tenant-Id': tenantId,
   };
 
-  // 2. Get the first project for this tenant
-  const projectsResp = await page.request.get(`${E2E_API_BASE}/projects`, {
-    headers: baseHeaders,
-    failOnStatusCode: false,
-  });
-  if (!projectsResp.ok()) {
-    throw new Error(`[ensureTestChannels] project list failed: ${projectsResp.status()}`);
-  }
-
-  const projects = unwrapList(await projectsResp.json());
-  if (projects.length === 0) {
-    throw new Error('[ensureTestChannels] the tenant has no projects to attach a channel to');
-  }
-
-  const projectId = (projects[0] as { id?: string }).id;
-  if (!projectId) {
-    throw new Error('[ensureTestChannels] the first project has no id');
-  }
-
-  const headers = {
-    ...baseHeaders,
-    'X-Project-Id': projectId,
-  };
-
-  // 3. Check existing project-scoped channels
-  let existingCount = 0;
-  const convResp = await page.request.get(`${E2E_API_BASE}/conversations`, {
+  // 2. Count existing tenant-wide channels
+  const convResp = await page.request.get(`${E2E_API_BASE}/conversations/global?pageSize=50`, {
     headers,
     failOnStatusCode: false,
   });
-  if (convResp.ok()) {
-    const channels = unwrapList(await convResp.json()).filter(
-      (c) => (c as { conversationType?: string }).conversationType === 'Channel'
-    );
-    existingCount = channels.length;
-    if (existingCount >= count) return existingCount;
+  if (!convResp.ok()) {
+    throw new Error(`[ensureTestChannels] tenant-wide channel list failed: ${convResp.status()}`);
   }
+  const existingCount = unwrapList(await convResp.json()).filter(
+    (c) => (c as { conversationType?: string }).conversationType === 'Channel'
+  ).length;
+  if (existingCount >= count) return existingCount;
 
-  // 4. Create missing project-scoped channels
-  const needed = Math.max(0, count - existingCount);
+  // 3. Create missing tenant-wide channels
+  const needed = count - existingCount;
   for (let i = 0; i < needed; i++) {
     const resp = await page.request.post(`${E2E_API_BASE}/conversations`, {
       headers,
@@ -654,11 +631,8 @@ async function ensureTestChannels(page: Page, count: number): Promise<number> {
 /**
  * Clicks sidebar channel items to create editor tabs.
  *
- * Preconditions (global-setup.ts):
- * - An E2E project must exist in the System Tenant
- *
  * Flow:
- * 1. Create project-scoped channels via the API if needed
+ * 1. Create tenant-wide channels via the API if needed
  * 2. Reload the page so App.svelte reloads the project and channels
  * 3. Navigate to Conversations so the channel list is shown
  * 4. Click a channel to create an editor tab
@@ -666,7 +640,7 @@ async function ensureTestChannels(page: Page, count: number): Promise<number> {
  * @returns Number of tabs created
  */
 export async function openEditorTabs(page: Page, count = 1): Promise<number> {
-  // 1. Ensure project-scoped channels exist via API
+  // 1. Ensure tenant-wide channels exist via API
   const available = await ensureTestChannels(page, count);
   if (available === 0) {
     throw new Error('[openEditorTabs] no channels are available after ensuring them');

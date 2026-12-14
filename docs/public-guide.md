@@ -16,6 +16,11 @@ The public repository includes:
 
 ## Free edition licenses
 
+In 0.12.0 the API directly references Microsoft.Bcl.Cryptography 10.0.16.
+The updated Entity Framework Core, Microsoft.Extensions and XML cryptography
+packages also use 10.0.16. See the [MIT terms and copyright notices](../NOTICE).
+The activity calendar uses the existing web dependencies.
+
 SDDP Free source code is licensed under [Apache-2.0](../LICENSE). The Doc fonts
 Pretendard, D2 Coding and Intel One Mono are distributed under the SIL Open Font
 License 1.1. You may embed them in PDFs and distribute those documents. When
@@ -568,6 +573,20 @@ The older headed `npm run test:e2e` showcase remains available. Its global setup
 keys in the Compose Redis instance and creates/updates an E2E project. Use that command only
 with disposable services; it is not used by the release gate.
 
+The showcase signs in many times a minute from one address. The API accepts 10 sign-ins per
+address per minute by default, so many tests then fail with HTTP 429 (`LOGIN_RATE_LIMITED`).
+Raise the limit on the disposable stack only, for example in a `docker-compose.override.yml`
+next to `docker-compose.yml`, and recreate the API container:
+
+```yaml
+services:
+  sddp-api:
+    environment:
+      Authentication__LoginProtection__IpPermitLimit: "1000"
+```
+
+Do not keep this value on an installation people sign in to.
+
 ## Contribution Model
 
 Issues and pull requests are reviewed on a best-effort basis.
@@ -666,6 +685,16 @@ Sequential API replacement applies to later upgrades from 0.9.0. During a compat
 mixed-version rollout, an older sender can omit the notification delivery ID and a
 notification can be displayed more than once. Finish replacing the old senders before
 relying on delivery-ID deduplication throughout the installation.
+
+### Upgrade Free 0.11.x to 0.12.0
+
+0.12.0 accepts content only in Active projects and returns `409 PROJECT_NOT_ACTIVE` in other
+statuses. Project settings stay editable in Planning and Active, and members until the project
+is archived.
+
+1. Stop services that write to the database or API files. Back up the database and API files together. [Backup and recovery](deploy/api-data.md)
+2. As the migration owner, apply V037 so that Planning projects already in use become Active. [Migration command](../scripts/db/README.md#project-status-writes-0120)
+3. Update the API and frontend together. Check that `/health` returns HTTP 200 and that the app status bar and API report the same version.
 
 ## Artifact generation scope
 

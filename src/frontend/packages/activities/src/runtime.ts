@@ -35,7 +35,11 @@ export type { AuditLogDto } from './projects/services/TimelineService';
 
 export { getDashboardHubService } from './dashboard/services/DashboardHubService';
 export { getMyNotifications } from './dashboard/services/DashboardService';
-export { addNotification, setNotifications } from './dashboard/stores/dashboard.store';
+export {
+  addNotification,
+  loadNotifications,
+  setNotifications,
+} from './dashboard/stores/dashboard.store';
 export { appSounds, setAppSoundUser, toggleClickSounds } from './shared/stores/app-sounds';
 
 export { aiCapabilityStore, bindAiCapabilityState } from './ai/stores/ai-capability.store';

@@ -12,6 +12,8 @@ export interface AiFeatureStatus {
 export interface AiStatus {
   detailChatDefaultDepth?: number | null;
   detailChatThinkingLevels?: readonly { label: string; depth: number }[] | null;
+  /** False while the selected host model cannot run Ask; absent for users who cannot run conversation AI. */
+  askAvailable?: boolean | null;
   distribution?: {
     contractVersion: 1;
     edition: 'free' | 'ai';

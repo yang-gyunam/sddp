@@ -60,11 +60,11 @@ async function executePoll(): Promise<void> {
 }
 
 async function attemptReconnect(): Promise<void> {
+  const attempt = options;
   try {
-    const success = await options.onReconnectAttempt?.();
-    if (success) {
+    const success = await attempt.onReconnectAttempt?.();
+    if (success && attempt === options) {
       stopPollingFallback();
-      currentMode = 'realtime';
       options.onModeChange?.('realtime');
 
       if (shouldClearSignalrProblems()) {
@@ -122,6 +122,7 @@ export function startPollingFallback(opts?: PollingFallbackOptions): void {
  * or when the user logs out.
  */
 export function stopPollingFallback(): void {
+  currentMode = 'realtime';
   if (pollTimerId !== null) {
     clearInterval(pollTimerId);
     pollTimerId = null;

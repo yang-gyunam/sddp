@@ -1,4 +1,5 @@
 using MediatR;
+using Sddp.Abstractions.Enums;
 using YamlDotNet.Core;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -110,6 +111,7 @@ public sealed class DiagramsController(ISender sender, DiagramProjection project
     }
 
     /// <summary>Validate YAML text or original file bytes without saving a revision.</summary>
+    [ProjectWrite(ProjectWriteKind.NoContentChange, "Converts text between formats and stores nothing.")]
     [HttpPost("yaml/decode")]
     [Authorize(Policy = "NoAIWrite")]
     [ResourceScope<Project>("projectId")]
@@ -143,6 +145,7 @@ public sealed class DiagramsController(ISender sender, DiagramProjection project
     }
 
     /// <summary>Encode a common model using the canonical YAML codec without saving.</summary>
+    [ProjectWrite(ProjectWriteKind.NoContentChange, "Converts text between formats and stores nothing.")]
     [HttpPost("yaml/encode")]
     [Authorize(Policy = "NoAIWrite")]
     [ResourceScope<Project>("projectId")]
@@ -157,6 +160,7 @@ public sealed class DiagramsController(ISender sender, DiagramProjection project
     }
 
     /// <summary>Preview selected current entities and relationships without saving a revision.</summary>
+    [ProjectWrite(ProjectWriteKind.NoContentChange, "Computes a preview from the request and stores nothing.")]
     [HttpPost("projection")]
     [Authorize(Policy = "NoAIWrite")]
     [ResourceScope<Project>("projectId")]

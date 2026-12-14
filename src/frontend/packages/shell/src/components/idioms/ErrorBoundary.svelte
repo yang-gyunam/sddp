@@ -24,8 +24,19 @@
     errorInfo = {};
   }
 
+  /**
+   * The browser's notice that a ResizeObserver callback resized what it observes. Nothing was
+   * thrown and the remaining size changes arrive on the next frame, so the page stays. The event
+   * carries a message and no error object; an exception thrown inside a callback has one.
+   */
+  function isResizeObserverNotice(event: ErrorEvent): boolean {
+    return !event.error && event.message.startsWith('ResizeObserver loop');
+  }
+
   // Handle uncaught errors
   function handleError(event: ErrorEvent) {
+    // Left uncancelled: the console and the global error handler still record the notice.
+    if (isResizeObserverNotice(event)) return;
     const err = event.error || new Error(event.message);
     hasError = true;
     error = err;

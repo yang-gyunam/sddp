@@ -91,6 +91,7 @@ public static partial class ServiceCollectionExtensions
         services.AddHttpClient<IGitRemoteInspector, GitRemoteInspector>(client => client.Timeout = TimeSpan.FromSeconds(15))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         services.AddScoped<IProjectStorageLock, PostgresProjectStorageLock>();
+        services.AddScoped<ITenantProjectLimitLock, PostgresTenantProjectLimitLock>();
         services.AddScoped<IArtifactRepositoryService, GitArtifactRepositoryService>();
         services.AddScoped<IRepositoryConnectionChecker, GitRepositoryConnectionChecker>();
         services.AddScoped<GitProjectFileRepository>();
@@ -125,6 +126,7 @@ public static partial class ServiceCollectionExtensions
         // Snapshots
         services.AddScoped<IProjectSnapshotService, ProjectSnapshotService>();
         services.AddScoped<IConversationMessageStats, ConversationMessageStats>();
+        services.AddScoped<IProjectBadgeCounts, ProjectBadgeCounts>();
 
         // Projections
         services.AddScoped<IProjectionDispatcher, ProjectionDispatcher>();

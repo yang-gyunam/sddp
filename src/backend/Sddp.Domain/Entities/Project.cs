@@ -185,6 +185,17 @@ public class Project : EntityBase
         MarkAsModified();
     }
 
+    /// <summary>
+    /// Discards a project created by mistake (soft delete). Only Planning projects qualify;
+    /// the row and its children stay, but the project leaves every list and the tenant limit.
+    /// </summary>
+    public void Discard()
+    {
+        if (!Status.CanDiscard())
+            throw new InvalidOperationException($"Cannot discard project in {Status} status");
+        Deactivate();
+    }
+
     /// <summary>Resets the status to Planning (used during data reset)</summary>
     public void ResetStatus()
     {

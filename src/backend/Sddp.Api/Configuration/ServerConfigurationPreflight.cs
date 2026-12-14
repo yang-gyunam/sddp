@@ -45,9 +45,14 @@ internal static partial class ServerConfigurationPreflight
         if (availabilityIssue is not null)
             issues.Add(availabilityIssue);
         if (highAvailability)
-            groups["availability"] = Hash(highAvailability);
+        {
+            // An unset floor keeps the fingerprint that nodes approved before the setting existed.
+            groups["availability"] = HighAvailabilityConfiguration.ReadMinWorkerThreads(config) is { } minWorkerThreads
+                ? Hash(new { highAvailability, minWorkerThreads })
+                : Hash(highAvailability);
+        }
 
-        CheckKnownKeys("HighAvailability", "Enabled");
+        CheckKnownKeys("HighAvailability", "Enabled", "MinWorkerThreads");
         CheckKnownKeys("Redis", "ConnectionString", "InstanceName");
         CheckKnownKeys("Jwt", "Secret", "Issuer", "Audience", "AccessTokenExpirationMinutes", "RefreshTokenExpirationDays");
 

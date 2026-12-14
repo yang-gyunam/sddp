@@ -15,6 +15,7 @@ export {
   setSelectedProject,
   setProjectDetail,
   subscribeProject,
+  removeProjectFromSidebar,
 } from './stores/project.store';
 
 export { setPendingEntityId, consumePendingEntityId } from './stores/projects.store';
@@ -37,11 +38,14 @@ export {
   ProjectService,
   getProjects,
   getProjectsWithBadges,
+  getProjectQuota,
+  discardProject,
   getProjectById,
   createProject,
   updateProject,
 } from './services/ProjectService';
 export type { CreateProjectParams } from './services/ProjectService';
+export { closeProjectTabs } from './utils/closeProjectTabs';
 
 // Service resets (for session cleanup)
 export { resetProjectService } from './services/ProjectService';

@@ -124,5 +124,5 @@ docker compose exec -T sddp-front sh -ec '
 echo 'SDDP is ready. Open the configured web address to sign in.'
 if "$seed_test"; then
     echo 'The default local evaluation address is http://localhost:9010.'
-    echo 'To explore the examples, sign in as john.kim with password Test@123!'
+    echo 'To explore the examples, sign in as minjun.park with password Test@123!'
 fi

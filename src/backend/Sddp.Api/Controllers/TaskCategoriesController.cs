@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Sddp.Abstractions.Constants;
 using Sddp.Abstractions.DTOs;
+using Sddp.Abstractions.Enums;
 using Sddp.Abstractions.ValueObjects;
 using Sddp.Api.Authorization;
 using Sddp.Api.Constants;
@@ -16,6 +17,7 @@ namespace Sddp.Api.Controllers;
 /// </summary>
 [Route("api/task-categories")]
 [Authorize]
+[ProjectWrite(ProjectWriteKind.NoContentChange, "Task categories belong to the tenant, not to a project.")]
 public class TaskCategoriesController : BaseApiController
 {
     private readonly ISender _sender;

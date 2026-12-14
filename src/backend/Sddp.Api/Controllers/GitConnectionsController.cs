@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Sddp.Abstractions.Constants;
 using Sddp.Abstractions.DTOs;
+using Sddp.Abstractions.Enums;
 using Sddp.Abstractions.ValueObjects;
 using Sddp.Api.Authorization;
 using Sddp.Application.Features.Projects.Commands;
@@ -11,6 +12,7 @@ namespace Sddp.Api.Controllers;
 /// <summary>Administrator-managed Git connections, restricted to explicit tenant/project ownership.</summary>
 [Route("api/admin/git-connections")]
 [Authorize(Policy = "RequireAdmin")]
+[ProjectWrite(ProjectWriteKind.NoContentChange, "Git connections belong to the tenant, not to a project.")]
 public sealed class GitConnectionsController(ISender sender) : BaseApiController
 {
     /// <summary>Lists metadata without credentials.</summary>

@@ -114,6 +114,11 @@ body {
   --color-overlay: var(--color-neutral-950);
   --color-overlay-opacity: 0.6;
   --color-overlay-light-opacity: 0.4;
+  /* Heatmap levels: on a dark surface more items is a brighter green. */
+  --color-heatmap-level-1: #1f6135;
+  --color-heatmap-level-2: #2b8a47;
+  --color-heatmap-level-3: #3fb65c;
+  --color-heatmap-level-4: #74e08f;
 }
 
 /* Theme: High Contrast (manual override) */
@@ -144,6 +149,11 @@ body {
   --color-overlay: #111827;
   --color-overlay-opacity: 0.7;
   --color-overlay-light-opacity: 0.45;
+  /* Heatmap levels: the lightest still stands 3:1 against the page. */
+  --color-heatmap-level-1: #2f9e50;
+  --color-heatmap-level-2: #1f7a3a;
+  --color-heatmap-level-3: #145a2a;
+  --color-heatmap-level-4: #0a3a1a;
 }
 
 :root.dark[data-contrast='high'],
@@ -174,6 +184,11 @@ body {
   --color-overlay: #000000;
   --color-overlay-opacity: 0.8;
   --color-overlay-light-opacity: 0.55;
+  /* Heatmap levels: the dimmest still stands 3:1 against the page. */
+  --color-heatmap-level-1: #2a8f47;
+  --color-heatmap-level-2: #45b862;
+  --color-heatmap-level-3: #76d98d;
+  --color-heatmap-level-4: #d2f9da;
 }
 
 @media (prefers-contrast: more) {
@@ -204,6 +219,11 @@ body {
     --color-overlay: #111827;
     --color-overlay-opacity: 0.7;
     --color-overlay-light-opacity: 0.45;
+    /* Heatmap levels: the lightest still stands 3:1 against the page. */
+    --color-heatmap-level-1: #2f9e50;
+    --color-heatmap-level-2: #1f7a3a;
+    --color-heatmap-level-3: #145a2a;
+    --color-heatmap-level-4: #0a3a1a;
   }
 
   :root.dark,
@@ -234,6 +254,11 @@ body {
     --color-overlay: #000000;
     --color-overlay-opacity: 0.8;
     --color-overlay-light-opacity: 0.55;
+    /* Heatmap levels: the dimmest still stands 3:1 against the page. */
+    --color-heatmap-level-1: #2a8f47;
+    --color-heatmap-level-2: #45b862;
+    --color-heatmap-level-3: #76d98d;
+    --color-heatmap-level-4: #d2f9da;
   }
 }
 

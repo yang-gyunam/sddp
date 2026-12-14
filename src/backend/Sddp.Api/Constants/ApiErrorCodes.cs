@@ -134,7 +134,10 @@ public static class ApiErrorCodes
     {
         public const string MemberLimitExceeded = "PROJECT_MEMBER_LIMIT_EXCEEDED";
         public const string ActiveProjectLimitExceeded = "ACTIVE_PROJECT_LIMIT_EXCEEDED";
+        public const string ProjectLimitExceeded = "PROJECT_LIMIT_EXCEEDED";
+        public const string DiscardProjectFailed = "DISCARD_PROJECT_FAILED";
         public const string AddMemberFailed = "ADD_MEMBER_FAILED";
+        public const string ProjectNotActive = "PROJECT_NOT_ACTIVE";
     }
 
     /// <summary>System-level errors.</summary>

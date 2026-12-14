@@ -475,6 +475,7 @@ public class GlossaryController : BaseApiController
         return Ok(ApiResponse.Ok());
     }
 
+    [ProjectWrite(ProjectWriteKind.NoContentChange, "Detects term conflicts and stores nothing.")]
     [HttpPost("detect-conflicts")]
         [ResourceScopeExempt("Read-only conflict calculation with no resource id in the route; candidates are compared inside the requested tenant and the mandatory header project.")]
     [MutationAuthorizationExempt("Conflict detection is a read-only calculation.", allowsAutomatedCaller: true)]

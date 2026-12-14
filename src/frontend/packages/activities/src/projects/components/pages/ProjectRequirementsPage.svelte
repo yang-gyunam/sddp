@@ -1,5 +1,6 @@
 <!-- Activity: Projects > Nav: Requirements (project-{id}-requirements) | Screen ID: PRJ-REQ-001 -->
 <script lang="ts">
+  import ProjectStatusNotice from '../idioms/ProjectStatusNotice.svelte';
   import DocMenuItem from '../../../shared/doc/DocMenuItem.svelte';
   import ImportMenuItem from '../../../shared/content/ImportMenuItem.svelte';
   import {
@@ -797,6 +798,7 @@
       />
     {/snippet}
   </PageHeader>
+  <ProjectStatusNotice {projectId} />
 
   <PageBody class="p-0">
     {#if loading}

@@ -1,5 +1,6 @@
 <!-- Activity: Projects > Nav: Effort (project-{id}-effort) | Screen ID: PRJ-EFF-001 -->
 <script lang="ts">
+  import ProjectStatusNotice from '../idioms/ProjectStatusNotice.svelte';
   import DocMoreMenu from '../../../shared/doc/DocMoreMenu.svelte';
   import ProjectListLayout from '../../../shared/components/sections/ProjectListLayout.svelte';
   import { useDetailRoute } from '../../routing/useDetailRoute.svelte';
@@ -487,6 +488,7 @@
       />
     {/snippet}
   </PageHeader>
+  <ProjectStatusNotice {projectId} />
 
   <PageBody noPadding>
     <div class="effort-page">

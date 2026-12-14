@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Sddp.Abstractions.DTOs;
+using Sddp.Abstractions.Enums;
 using Sddp.Abstractions.Interfaces;
 using Sddp.Api.Authorization;
 
@@ -11,6 +12,7 @@ namespace Sddp.Api.Controllers;
 /// </summary>
 [Route("api/speech")]
 [Authorize]
+[ProjectWrite(ProjectWriteKind.NoContentChange, "Transcribes audio and stores nothing.")]
 public class SpeechController : BaseApiController
 {
     private const long MaxAudioBytes = 10 * 1024 * 1024; // 10MB (60초 webm/opus ≈ ~1MB)

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Sddp.Abstractions.DTOs;
+using Sddp.Abstractions.Enums;
 using Sddp.Api.Authorization;
 using Sddp.Api.Services;
 
@@ -14,6 +15,7 @@ namespace Sddp.Api.Controllers;
 [ProducesResponseType(StatusCodes.Status403Forbidden)]
 [ProducesResponseType(StatusCodes.Status404NotFound)]
 [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+[ProjectWrite(ProjectWriteKind.NoContentChange, "Recovery jobs act on the installation, not on project content.")]
 public sealed class RecoveryJobsController(
     IRecoveryJobQueue queue, ITenantContext tenantContext, ILogger<RecoveryJobsController> logger) : BaseApiController
 {

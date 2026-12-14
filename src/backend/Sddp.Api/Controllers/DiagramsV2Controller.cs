@@ -1,4 +1,5 @@
 using MediatR;
+using Sddp.Abstractions.Enums;
 using Sddp.Application.Services;
 using Sddp.Abstractions.Models.Diagrams.V2;
 using YamlDotNet.Core;
@@ -112,6 +113,7 @@ public sealed class DiagramsV2Controller(ISender sender, DiagramProjection proje
     }
 
     /// <summary>Validate YAML text or original file bytes without saving a revision.</summary>
+    [ProjectWrite(ProjectWriteKind.NoContentChange, "Converts text between formats and stores nothing.")]
     [HttpPost("yaml/decode")]
     [Authorize(Policy = "NoAIWrite")]
     [ResourceScope<Project>("projectId")]
@@ -145,6 +147,7 @@ public sealed class DiagramsV2Controller(ISender sender, DiagramProjection proje
     }
 
     /// <summary>Encode a common model using the canonical YAML codec without saving.</summary>
+    [ProjectWrite(ProjectWriteKind.NoContentChange, "Converts text between formats and stores nothing.")]
     [HttpPost("yaml/encode")]
     [Authorize(Policy = "NoAIWrite")]
     [ResourceScope<Project>("projectId")]
@@ -163,6 +166,7 @@ public sealed class DiagramsV2Controller(ISender sender, DiagramProjection proje
     }
 
     /// <summary>Preview selected current entities and relationships without saving a revision.</summary>
+    [ProjectWrite(ProjectWriteKind.NoContentChange, "Computes a preview from the request and stores nothing.")]
     [HttpPost("projection")]
     [Authorize(Policy = "NoAIWrite")]
     [ResourceScope<Project>("projectId")]
@@ -188,6 +192,7 @@ public sealed class DiagramsV2Controller(ISender sender, DiagramProjection proje
     }
 
     /// <summary>Preview source, identity decisions and structural changes without persisting.</summary>
+    [ProjectWrite(ProjectWriteKind.NoContentChange, "Computes a preview from the request and stores nothing.")]
     [HttpPost("source/preview")]
     [Authorize(Policy = "NoAIWrite")]
     [ResourceScope<Project>("projectId")]

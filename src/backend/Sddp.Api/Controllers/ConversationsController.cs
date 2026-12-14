@@ -500,6 +500,7 @@ public class ConversationsController : BaseApiController
     /// <summary>
     /// Toggle starred status for a conversation
     /// </summary>
+    [ProjectWrite(ProjectWriteKind.NoContentChange, "Starring is the caller's own record, not shared project content.")]
     [HttpPost("{conversationId}/star")]
     [ResourceScope<Conversation>("conversationId", OnNullProject = NullProjectPolicy.Tenant)]
     [RequirePermission(PermissionCodes.ConversationPost)]
@@ -535,6 +536,7 @@ public class ConversationsController : BaseApiController
     /// <summary>
     /// Toggle muted status for a conversation
     /// </summary>
+    [ProjectWrite(ProjectWriteKind.NoContentChange, "Muting is the caller's own record, not shared project content.")]
     [HttpPost("{conversationId}/mute")]
     [ResourceScope<Conversation>("conversationId", OnNullProject = NullProjectPolicy.Tenant)]
     [RequirePermission(PermissionCodes.ConversationPost)]
@@ -570,6 +572,7 @@ public class ConversationsController : BaseApiController
     /// <summary>
     /// Mark conversation as read
     /// </summary>
+    [ProjectWrite(ProjectWriteKind.NoContentChange, "Read marks are the caller's own record, not shared project content.")]
     [HttpPost("{conversationId}/read")]
     [ResourceScope<Conversation>("conversationId", OnNullProject = NullProjectPolicy.Tenant)]
     [RequirePermission(PermissionCodes.ConversationPost)]

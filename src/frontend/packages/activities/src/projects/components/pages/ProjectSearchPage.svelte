@@ -27,12 +27,24 @@
     type SearchMenu,
   } from '../../services/ProjectSearchService';
   import { openProjectSearchHit } from '../../routing/openProjectSearchHit';
+  import {
+    browserTimeZone,
+    formatActivityDate,
+    isActivityDate,
+  } from '../../../shared/utils/activity-calendar';
 
   let {
     projectId,
     projectName = '',
     tabId = '',
-  }: { projectId: string; projectName?: string; tabId?: string } = $props();
+    activityDate = '',
+  }: {
+    projectId: string;
+    projectName?: string;
+    tabId?: string;
+    /** YYYY-MM-DD from the activity calendar: this tab searches the items of that day. */
+    activityDate?: string;
+  } = $props();
   const instance = $props.id();
   const menuConfig = { ...PROJECT_PAGE_CONFIG, 'ai-chat': { label: 'AI Chat', icon: 'sparkles' } };
   let aiChatsAvailable = $state(false);
@@ -41,16 +53,29 @@
       ([id]) => id !== 'search' && (id !== 'ai-chat' || aiChatsAvailable)
     )
   );
-  const areas = { all: '모든 필드', title: '제목·코드', body: '본문', path: '위치·메타데이터' };
-  const sortLabels = { relevance: '관련도순', date: '최근 수정순' };
+  const areas = {
+    all: 'All fields',
+    title: 'Title or code',
+    body: 'Body',
+    path: 'Path or metadata',
+  };
+  const sortLabels = { relevance: 'Relevance', date: 'Recently updated' };
   const quick = ['all', 'specs', 'requirements', 'conversations', 'files'] as const;
   const menuTitles: Record<string, string> = {
-    all: '전체',
-    specs: '스펙',
-    requirements: '요구사항',
-    conversations: '대화',
-    files: '파일',
+    all: 'All',
+    specs: 'Specs',
+    requirements: 'Requirements',
+    conversations: 'Conversations',
+    files: 'Files',
   };
+  const statusLabels = new Map([
+    ['승인', 'Approved'],
+    ['게시', 'Published'],
+    ['검토 중', 'In review'],
+    ['진행 중', 'In progress'],
+    ['InReview', 'In review'],
+    ['InProgress', 'In progress'],
+  ]);
   const entities: Partial<Record<SearchMenu, EntityType>> = {
     specs: 'Spec',
     requirements: 'Requirement',
@@ -94,9 +119,11 @@
     controller: AbortController | undefined;
   const tenant = $derived($authStore.user?.tenantId || ''),
     actor = $derived($authStore.user?.id || '');
+  // The day belongs to the tab's address, not to what the tab remembers.
+  const day = $derived(isActivityDate(activityDate) ? activityDate : '');
   const key = $derived(tabId || `project-${projectId}-search`),
     owner = $derived(JSON.stringify([tenant, actor, projectId])),
-    viewKey = $derived(JSON.stringify([owner, key]));
+    viewKey = $derived(JSON.stringify([owner, key, day]));
   const text = $derived(options.q),
     mode = $derived(options.mode),
     scope = $derived(options.menu),
@@ -148,7 +175,7 @@
       const saved = getTabState<Saved>(tabKey);
       const state = saved?.owner === owner ? saved : undefined;
       aiChatsAvailable = false;
-      options = state?.options ?? { ...defaults };
+      options = { ...(state?.options ?? defaults), activityDate: day || undefined };
       selected = state?.selected ?? '';
       wanted = state?.shown ?? 10;
       restoreScroll = state?.scroll ?? 0;
@@ -239,7 +266,7 @@
       (!(cause instanceof ApiRequestError) ||
         cause.status >= 500 ||
         [408, 429].includes(cause.status));
-    error = cause instanceof Error ? cause.message : '검색하지 못했습니다.';
+    error = cause instanceof Error ? cause.message : 'Search failed.';
   }
   function startSearch() {
     clearTimeout(timer);
@@ -253,7 +280,8 @@
     error = '';
     retryFirstPage = false;
     loadingMore = false;
-    const active = !!state.q.trim() && !!actor && !!tid;
+    // A day alone is a search: every item that counts on it.
+    const active = (!!state.q.trim() || !!state.activityDate) && !!actor && !!tid;
     loading = active;
     if (!active) return;
     timer = setTimeout(async () => {
@@ -329,14 +357,14 @@
     ><PageBody noPadding scrollable={false}>
       <div class="query-area">
         <div class="heading">
-          <h2>프로젝트 검색</h2>
+          <h2>Project Search</h2>
           <span class="micro-label">{projectName}</span><span class="scope-line"
-            ><Icon name="layers" size="xs" />{menus.length}개 메뉴</span
+            ><Icon name="layers" size="xs" />{menus.length} search categories</span
           >
         </div>
-        <div class="query-line" role="search" aria-label="프로젝트 전체 검색">
+        <div class="query-line" role="search" aria-label="Search this project">
           <div class="relative flex-1 min-w-0">
-            <label for={instance + '-q'} class="sr-only">프로젝트 검색어</label>
+            <label for={instance + '-q'} class="sr-only">Project search query</label>
             <Icon
               name="search"
               size="sm"
@@ -348,7 +376,9 @@
               size="sm"
               variant="flat"
               type="text"
-              placeholder="제목, 코드 또는 본문 검색"
+              placeholder={day
+                ? 'Narrow the items of this day by title, code, or text'
+                : 'Search titles, codes, or text'}
               class="pl-8 pr-9 w-full h-9"
               value={text}
               maxlength={240}
@@ -358,7 +388,7 @@
                 icon="x"
                 size="sm"
                 variant="ghost"
-                title="검색어 지우기"
+                title="Clear search"
                 class="absolute right-1 top-1/2 -translate-y-1/2"
                 onclick={() => {
                   change('query', '');
@@ -373,7 +403,7 @@
                 size="sm"
                 aria-haspopup="menu"
                 aria-expanded={open}
-                aria-label="검색 필드 선택"
+                aria-label="Choose search field"
                 onclick={toggle}
                 ><span>{areas[area]}</span><Icon name="chevron-down" size="xs" /></Button
               >
@@ -386,17 +416,27 @@
               )}{/each}
           </Dropdown>
         </div>
+        {#if day}
+          <p class="day-line">
+            <Icon name="calendar" size="xs" />
+            <span
+              >Items of <strong>{formatActivityDate(day)}</strong>, by the day they were created or
+              a task was completed</span
+            >
+            <span class="micro-label">{browserTimeZone()}</span>
+          </p>
+        {/if}
         <div class="logic-row">
           {#if explicitOperators}
-            <span class="micro-label">직접 입력한 검색식</span>
+            <span class="micro-label">Custom expression</span>
           {:else}
-            <span class="micro-label">검색 조건</span>
+            <span class="micro-label">Match</span>
             <TabBar
               size="sm"
               variant="pill"
               tabs={[
-                { id: 'AND', label: '모두 포함 (AND)' },
-                { id: 'OR', label: '하나 이상 (OR)' },
+                { id: 'AND', label: 'All terms (AND)' },
+                { id: 'OR', label: 'Any term (OR)' },
               ]}
               activeTab={mode}
               onchange={(value) => change('mode', value)}
@@ -408,7 +448,7 @@
         {#if error}<div class="query-error" role="alert">
             <Icon name="alert-circle" size="sm" />{error}
             {#if retryFirstPage}
-              <Button variant="outline" size="sm" onclick={startSearch}>검색 다시 시도</Button>
+              <Button variant="outline" size="sm" onclick={startSearch}>Retry search</Button>
             {/if}
           </div>{/if}
       </div>
@@ -434,20 +474,20 @@
             <Button
               size="sm"
               variant="ghost"
-              aria-label="전체 메뉴 목록"
+              aria-label="Search categories"
               aria-expanded={open}
               aria-haspopup="menu"
               onclick={toggle}
               >{quick.some((id) => id === scope)
-                ? '메뉴 전체'
+                ? 'Categories'
                 : scope === 'all'
-                  ? '전체'
+                  ? 'All'
                   : menuConfig[scope].label}<Icon name="chevron-down" size="xs" /></Button
             >
           {/snippet}
           {@render choice(
             'all',
-            '전체',
+            'All',
             scope,
             (id) => change('scope', id),
             Object.values(counts).reduce((a, b) => a + b, 0)
@@ -465,18 +505,18 @@
           class="px-3 py-1 text-xs text-[var(--color-text-secondary)]"
           role="status"
         >
-          저장소에 연결할 수 없어 파일 본문과 경로는 검색에서 제외됐습니다.
+          The repository is unavailable, so search results omit file contents and paths.
         </p>{/if}
       <ProjectListLayout lines={3}>
         <div class="result-head">
           <div class="outcome" role="status">
             <h3>
               {scope === 'all'
-                ? '검색 결과'
-                : (menuTitles[scope] || menuConfig[scope].label) + ' 검색 결과'}
+                ? 'Search results'
+                : `Results in ${menuTitles[scope] || menuConfig[scope].label}`}
             </h3>
             <strong>{loading ? '…' : total}</strong>{#if !error && rows.length}<span
-                class="page-range">1–{shown} 표시</span
+                class="page-range">Showing 1–{shown}</span
               >{/if}
           </div>
           <Dropdown position="bottom-right">
@@ -484,7 +524,7 @@
               <Button
                 variant="ghost"
                 size="sm"
-                aria-label="검색 결과 정렬"
+                aria-label="Sort search results"
                 aria-haspopup="menu"
                 aria-expanded={open}
                 onclick={toggle}>{sortLabels[sort]}<Icon name="chevron-down" size="xs" /></Button
@@ -500,6 +540,7 @@
         </div>
         {#each rows as row (row.menu + '/' + row.key)}
           {@const style = entities[row.menu] ? ENTITY_TYPE_STYLES[entities[row.menu]!] : undefined}
+          {@const status = statusLabels.get(row.status) ?? row.status}
           <div data-key={row.key} class="hit">
             <RichListItem
               title={row.title}
@@ -523,13 +564,13 @@
               {#snippet titleContent()}{@render highlight(row.title)}{/snippet}
               {#snippet trailing()}
                 <span class="status-block">
-                  {#if ['승인', '게시', 'Approved', 'Published'].includes(row.status)}<Badge
+                  {#if status === 'Approved' || status === 'Published'}<Badge
                       variant="success"
-                      size="sm">{row.status}</Badge
-                    >{:else if ['검토 중', '진행 중', 'InReview', 'InProgress'].includes(row.status)}<Badge
+                      size="sm">{status}</Badge
+                    >{:else if status === 'In review' || status === 'In progress'}<Badge
                       variant="warning"
-                      size="sm">{row.status}</Badge
-                    >{:else}<span>{row.status}</span>{/if}
+                      size="sm">{status}</Badge
+                    >{:else}<span>{status}</span>{/if}
                   {#if row.version}<span class="rev">{row.version}</span>{/if}
                 </span>
               {/snippet}
@@ -540,7 +581,9 @@
                     ><b>{menuConfig[row.menu].label}</b><i>›</i>{#if row.location}<span
                         class="truncate">{@render highlight(row.location)}</span
                       ><i>›</i>{/if}<span class="truncate"
-                      >{@render highlight(row.line ? row.line + '행' : row.code || row.kind)}</span
+                      >{@render highlight(
+                        row.line ? `Line ${row.line}` : row.code || row.kind
+                      )}</span
                     ></span
                   >
                 </div>
@@ -553,22 +596,30 @@
         {:else}
           {#if !error && !loading}
             <EmptyState
-              icon="search"
-              heading={text.trim() ? '일치하는 결과가 없습니다' : '어떤 내용을 찾으시나요?'}
+              icon={day && !text.trim() ? 'calendar' : 'search'}
+              heading={text.trim()
+                ? 'No matching results'
+                : day
+                  ? 'No items on this day'
+                  : 'Search this project'}
               subtext={text.trim()
-                ? '검색어를 바꾸거나 검색 범위를 넓혀 보세요.'
-                : '검색어를 입력하세요. 예: 토큰 AND (만료 OR 갱신)'}
+                ? day
+                  ? `Try different terms. This tab searches the items of ${formatActivityDate(day)} only.`
+                  : 'Try different terms or search more categories.'
+                : day
+                  ? `Nothing you can read was created on ${formatActivityDate(day)}, and no task was completed.`
+                  : 'Enter a query like token AND (expiration OR renewal).'}
             />
           {/if}
         {/each}
         {#if nextOffset !== null}
           <div class="pager">
-            <span>{shown} / {total}건</span><Button
+            <span>{shown} / {total} results</span><Button
               variant="secondary"
               size="sm"
               disabled={loading || loadingMore}
               onclick={more}
-              >{loadingMore ? '불러오는 중…' : '결과 더 보기'}
+              >{loadingMore ? 'Loading…' : 'Load more'}
               <Icon name="chevron-down" size="xs" /></Button
             >
           </div>
@@ -614,6 +665,18 @@
     gap: var(--space-2);
     white-space: nowrap;
   }
+  .day-line {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+  }
+  .day-line strong {
+    color: var(--color-text-primary);
+  }
 
   .origin i {
     color: var(--color-border-hover);
@@ -626,8 +689,14 @@
     background: var(--color-bg-primary);
   }
   .heading {
-    gap: var(--space-3);
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
     margin-bottom: var(--space-3);
+  }
+  .heading .micro-label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .heading h2 {
     margin: 0;

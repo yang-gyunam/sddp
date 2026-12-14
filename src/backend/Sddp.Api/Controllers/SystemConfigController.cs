@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Sddp.Abstractions.Constants;
 using Sddp.Abstractions.DTOs;
+using Sddp.Abstractions.Enums;
 using Sddp.Api.Authorization;
 using Sddp.Api.Constants;
 using Sddp.Application.Features.SystemConfig.Commands;
@@ -16,6 +17,7 @@ namespace Sddp.Api.Controllers;
 /// </summary>
 [Route("api/system/config")]
 [Authorize]
+[ProjectWrite(ProjectWriteKind.NoContentChange, "System configuration is not project content.")]
 public class SystemConfigController : BaseApiController
 {
     private static readonly HashSet<string> ReadonlyGeneralKeys = ["siteName", "siteUrl"];
